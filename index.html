@@ -248,16 +248,16 @@
   <script>
     /* ================= Model ================= */
     const DEFAULTS = {
-      materials: 12000,
-      stationery: 12000,
-      labour: 10000,
-      contingencyPct: 8,
+      materials: 27000,   // 60% of the ₹45,000 direct cost
+      stationery: 6000,
+      labour: 12000,
+      contingencyPct: 5,
       marginPct: 29.8,
       gstPct: 18,
       feePct: 2.36
     };
     const DIRECT_KEYS = ["materials", "stationery", "labour"];
-    const DEFAULT_RATIO = { materials: 12 / 34, stationery: 12 / 34, labour: 10 / 34 };
+    const DEFAULT_RATIO = { materials: 27 / 45, stationery: 6 / 45, labour: 12 / 45 };
     const state = {
       ...DEFAULTS,
       mode: "expenses",          // "expenses": sliders drive the quote | "budget": the budget drives the expenses
@@ -318,6 +318,17 @@
       s[key] = p * others / (1 - p);
     }
 
+    /* After an expense is moved on its own, remember the new split and the new pre-tax total
+       so the budget field follows, and a later budget edit scales from this split. */
+    function syncBudgetFromExpenses(s) {
+      if (s.mode !== "budget") return;
+      const r = calc(s);
+      s.budget = r.preTax;
+      s.ratio = r.base > 0
+        ? Object.fromEntries(DIRECT_KEYS.map(k => [k, s[k] / r.base]))
+        : { ...DEFAULT_RATIO };
+    }
+
     function directRow(key, label) {
       return {
         key, label, group: "direct", hint: "₹ amount · % of base cost", max: 200000, step: 1000,
@@ -330,7 +341,7 @@
 
     const ROWS = [
       directRow("materials", "Materials"),
-      directRow("stationery", "Stationery & Decor"),
+      directRow("stationery", "Stationery & Logistics"),
       directRow("labour", "Labour & Crew"),
       {
         key: "contingencyPct", label: "Contingency Buffer (%)", group: "rate", hint: "% of base direct cost",
@@ -397,7 +408,7 @@
     /* ================= Chart ================= */
     const SLICES = [
       { name: "Materials",         color: "#8ab4f8", val: (s, r) => s.materials },
-      { name: "Stationery",        color: "#a3aae6", val: (s, r) => s.stationery },
+      { name: "Stationery & Logistics", color: "#a3aae6", val: (s, r) => s.stationery },
       { name: "Labour",            color: "#4ade80", val: (s, r) => s.labour },
       { name: "Contingency",       color: "#f5f5f5", val: (s, r) => r.contingencyAmt },
       { name: "Profit",            color: "#d8d3b8", val: (s, r) => r.profitAmt },
@@ -478,13 +489,9 @@
       budgetInput.disabled = budgetSlider.disabled = !bm;
       document.getElementById("budgetParam").classList.toggle("locked", !bm);
       document.getElementById("budgetNote").textContent = bm
-        ? "Type a budget (includes contingency and profit). Materials, Stationery and Labour are worked out for you, keeping their current proportions."
+        ? "Type a budget to scale Materials, Stationery and Labour together. Move any one expense on its own and the budget updates."
         : "Calculated from the expenses below. Switch to “Start from budget” to type a budget instead.";
       document.querySelectorAll(".seg button").forEach(b => b.classList.toggle("active", b.dataset.mode === s.mode));
-      ROWS.filter(row => row.group === "direct").forEach(row => {
-        row.refs.amt.disabled = row.refs.pct.disabled = row.refs.slider.disabled = bm;
-        row.refs.amt.closest(".param").classList.toggle("locked", bm);
-      });
 
       document.getElementById("finalBig").textContent = fmt2(r.finalQuote);
       document.getElementById("feeAmt").textContent = fmt2(r.feeAmt);
@@ -538,7 +545,6 @@
       }
       const row = ROW_BY_KEY[t.dataset && t.dataset.key];
       if (!row || t.value === "") return;
-      if (state.mode === "budget" && row.group === "direct") return; // derived from the budget in this mode
       const v = Number(t.value);
       if (!isFinite(v)) return;
       const r = calc(state);
@@ -546,6 +552,7 @@
       if (kind === "slider") state[row.key] = v;
       else if (kind === "amt") row.setAmt(state, r, Math.max(0, v));
       else row.setPct(state, r, Math.max(0, v));
+      if (row.group === "direct") syncBudgetFromExpenses(state);
       render();
     });
     // Tidy up formatting once the user leaves a field.
@@ -629,7 +636,7 @@
         [],                                                                     // 3
         ["Inputs", "Value"],                                                    // 4
         ["Materials (INR)", round2(s.materials)],                               // 5
-        ["Stationery & Decor (INR)", round2(s.stationery)],                     // 6
+        ["Stationery & Logistics (INR)", round2(s.stationery)],                 // 6
         ["Labour & Crew (INR)", round2(s.labour)],                              // 7
         ["Contingency Buffer (%)", s.contingencyPct + "%"],                     // 8
         ["Profit Margin (%)", s.marginPct + "%"],                               // 9
@@ -649,7 +656,7 @@
         [],                                                                     // 23
         ["Breakdown", "Amount (INR)", "Share of final quote"],                  // 24
         ["Materials", "=B5", '=TEXT(B25/$B$21,"0.0%")'],                        // 25
-        ["Stationery", "=B6", '=TEXT(B26/$B$21,"0.0%")'],                       // 26
+        ["Stationery & Logistics", "=B6", '=TEXT(B26/$B$21,"0.0%")'],           // 26
         ["Labour", "=B7", '=TEXT(B27/$B$21,"0.0%")'],                           // 27
         ["Contingency", "=B15", '=TEXT(B28/$B$21,"0.0%")'],                     // 28
         ["Profit", "=B18", '=TEXT(B29/$B$21,"0.0%")'],                          // 29
