@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Corporate Party Order Cost Calculator</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0e0e10;
+      --panel: #1f1f22;
+      --panel-2: #28282c;
+      --line: #313136;
+      --text: #e8eaed;
+      --muted: #9aa0a6;
+      --mono: ui-monospace, "Roboto Mono", Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Google Sans", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      margin: 0;
+      padding: 28px 16px 48px;
+    }
+    .wrap { max-width: 900px; margin: 0 auto; }
+    h1 { font-size: 26px; font-weight: 600; margin: 0 0 6px; }
+    .sub { color: var(--muted); margin: 0 0 22px; font-size: 14px; }
+
+    /* ---------- Report (exported to PNG / PDF) ---------- */
+    .report {
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: 28px;
+      padding: 24px 26px 18px;
+    }
+    .rhead {
+      display: flex; justify-content: space-between; gap: 12px;
+      color: var(--muted); font-size: 13px; margin-bottom: 18px;
+    }
+    .top {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 28px;
+      align-items: center;
+    }
+    .bigLabel { color: var(--muted); font-size: 13px; margin-bottom: 4px; }
+    .big { font-size: 40px; font-weight: 500; letter-spacing: -0.5px; margin-bottom: 14px; }
+    .feecard {
+      background: var(--panel);
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex; justify-content: space-between; gap: 12px;
+      margin-bottom: 14px;
+    }
+    .feecard small { display: block; color: var(--muted); font-size: 12px; margin-bottom: 2px; }
+    .feecard b { font-family: var(--mono); font-size: 15px; }
+    .feecard .r { text-align: right; }
+    .rows .row {
+      display: flex; justify-content: space-between; gap: 12px;
+      padding: 9px 2px; border-bottom: 1px solid var(--line);
+      font-size: 13px; color: var(--muted);
+    }
+    .rows .row:last-child { border-bottom: 0; }
+    .rows .row span:last-child { font-family: var(--mono); color: var(--text); }
+
+    .chartbox { position: relative; width: 100%; max-width: 330px; aspect-ratio: 1; margin: 0 auto; }
+    .legend {
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px;
+      margin-top: 12px; font-size: 12px; color: var(--muted);
+    }
+    .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+
+    table { width: 100%; border-collapse: collapse; margin-top: 22px; }
+    th, td { padding: 9px 4px; border-bottom: 1px solid var(--line); font-size: 13px; text-align: left; }
+    th { color: var(--muted); font-weight: 500; }
+    th:nth-child(n+2), td:nth-child(n+2) { text-align: right; font-family: var(--mono); }
+    th:nth-child(n+2) { font-family: inherit; }
+    td i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; }
+    tfoot td { font-weight: 600; border-bottom: 0; }
+
+    /* ---------- Downloads ---------- */
+    .downloads { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; align-items: center; margin: 16px 2px; }
+    .downloads span { color: var(--muted); font-size: 13px; margin-right: auto; }
+    button {
+      font: inherit; font-size: 13px; color: var(--text);
+      background: transparent; border: 1px solid #4a4a50; border-radius: 999px;
+      padding: 9px 18px; cursor: pointer;
+    }
+    button:hover { background: var(--panel-2); }
+    button:disabled { opacity: .5; cursor: wait; }
+    button.primary { background: #fff; color: #111; border-color: #fff; }
+    button.primary:hover { background: #e6e6e6; }
+
+    /* ---------- Parameters ---------- */
+    .params { background: var(--panel); border-radius: 28px; padding: 24px 26px 18px; }
+    .phead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .phead h2 { font-size: 20px; font-weight: 500; margin: 0; }
+    .group { margin-top: 16px; }
+    .group h3 { font-size: 14px; font-weight: 600; margin: 0 0 12px; }
+    .pgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 6px 36px; }
+    .param { margin-bottom: 16px; }
+    .pname { font-size: 13px; margin-bottom: 8px; }
+    .pname small { color: var(--muted); margin-left: 8px; font-size: 11px; }
+    .pfields { display: flex; gap: 8px; }
+    .field {
+      display: flex; align-items: center; gap: 4px;
+      background: var(--panel-2); border: 1px solid var(--line); border-radius: 9px;
+      padding: 0 10px; flex: 1 1 0; min-width: 0;
+    }
+    .field:focus-within { border-color: #fff; }
+    .field .pre, .field .suf { color: var(--muted); font-size: 13px; }
+    .field input {
+      flex: 1; min-width: 0; width: 100%;
+      background: transparent; border: 0; outline: 0; color: var(--text);
+      font-family: var(--mono); font-size: 14px; padding: 8px 0;
+      -moz-appearance: textfield; appearance: textfield;
+    }
+    .field input::-webkit-outer-spin-button,
+    .field input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+    input[type="range"] {
+      -webkit-appearance: none; appearance: none;
+      width: 100%; height: 20px; background: transparent; margin: 8px 0 0; cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 3px; border-radius: 2px;
+      background: linear-gradient(to right, #fff var(--fill, 0%), #3c3c41 var(--fill, 0%));
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 6px; height: 20px; border-radius: 3px; background: #fff; margin-top: -8.5px;
+    }
+    input[type="range"]::-moz-range-track { height: 3px; border-radius: 2px; background: #3c3c41; }
+    input[type="range"]::-moz-range-progress { height: 3px; border-radius: 2px; background: #fff; }
+    input[type="range"]::-moz-range-thumb { width: 6px; height: 20px; border: 0; border-radius: 3px; background: #fff; }
+
+    .toast {
+      position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+      background: #fff; color: #111; padding: 12px 18px; border-radius: 12px;
+      font-size: 13px; max-width: 90vw; box-shadow: 0 8px 30px rgba(0,0,0,.5);
+      opacity: 0; pointer-events: none; transition: opacity .2s;
+    }
+    .toast.show { opacity: 1; }
+
+    @media (max-width: 680px) {
+      .top { grid-template-columns: 1fr; }
+      .big { font-size: 34px; }
+      .report, .params { padding: 18px; border-radius: 22px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Corporate Party Order Calculator</h1>
+    <p class="sub">Drag a slider, or type a ₹ amount or a % value. Everything recalculates instantly.</p>
+
+    <section class="report" id="report">
+      <div class="rhead"><span>Corporate Party Order Quote</span><span id="repDate"></span></div>
+
+      <div class="top">
+        <div>
+          <div class="bigLabel">Final Quote (Incl. GST &amp; Payment Link Fee)</div>
+          <div class="big" id="finalBig">₹0.00</div>
+
+          <div class="feecard">
+            <div><small>Payment Link Fee</small><b id="feeAmt">₹0.00</b></div>
+            <div class="r"><small>Effective Share</small><b id="feeShare">0.00%</b></div>
+          </div>
+
+          <div class="rows">
+            <div class="row"><span>Base Direct Costs</span><span id="rBase"></span></div>
+            <div class="row"><span>Cost + Contingency</span><span id="rCwb"></span></div>
+            <div class="row"><span>Pre-Tax Quote (incl. Profit)</span><span id="rPreTax"></span></div>
+            <div class="row"><span id="rGstLabel">GST</span><span id="rGst"></span></div>
+            <div class="row"><span>Subtotal before Link Fee</span><span id="rSubtotal"></span></div>
+          </div>
+        </div>
+
+        <div>
+          <div class="chartbox"><canvas id="quoteChart"></canvas></div>
+          <div class="legend" id="legend"></div>
+        </div>
+      </div>
+
+      <table>
+        <thead><tr><th>Category</th><th>Amount (₹)</th><th>Share</th></tr></thead>
+        <tbody id="breakdownRows"></tbody>
+        <tfoot><tr><td>Total</td><td id="tAmt"></td><td>100.0%</td></tr></tfoot>
+      </table>
+    </section>
+
+    <div class="downloads">
+      <span>Download this quote</span>
+      <button id="btnPng" class="primary">PNG</button>
+      <button id="btnPdf" class="primary">PDF</button>
+      <button id="btnSheet" class="primary">Google Sheet</button>
+    </div>
+
+    <section class="params">
+      <div class="phead">
+        <h2>Quote Parameters</h2>
+        <button id="btnReset">Reset Defaults</button>
+      </div>
+
+      <div class="group">
+        <h3>Direct Expense Components (₹)</h3>
+        <div class="pgrid" id="directParams"></div>
+      </div>
+
+      <div class="group">
+        <h3>Margins, Taxes &amp; Payment Link Gross-up</h3>
+        <div class="pgrid" id="rateParams"></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    /* ================= Model ================= */
+    const DEFAULTS = {
+      materials: 12000,
+      stationery: 12000,
+      labour: 10000,
+      contingencyPct: 8,
+      marginPct: 29.8,
+      gstPct: 18,
+      feePct: 2.36
+    };
+    const state = { ...DEFAULTS };
+
+    const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+    const round2 = n => Math.round(n * 100) / 100;
+    const fmt0 = n => "₹" + Math.round(n).toLocaleString("en-IN");
+    const fmt2 = n => "₹" + n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    function calc(s) {
+      const base = s.materials + s.stationery + s.labour;
+      const contingencyAmt = base * s.contingencyPct / 100;
+      const costWithBuffer = base + contingencyAmt;
+      const preTax = costWithBuffer / Math.max(0.01, 1 - s.marginPct / 100);
+      const profitAmt = preTax - costWithBuffer;
+      const gstAmt = preTax * s.gstPct / 100;
+      const subtotal = preTax + gstAmt;
+      // Payment link fee is a gross-up: the fee is a % of the amount the customer pays.
+      const finalQuote = subtotal / Math.max(0.01, 1 - s.feePct / 100);
+      const feeAmt = finalQuote - subtotal;
+      return { base, contingencyAmt, costWithBuffer, preTax, profitAmt, gstAmt, subtotal, finalQuote, feeAmt };
+    }
+
+    /* ================= Editable rows =================
+       Every row has a ₹ field, a % field and a slider. Editing any of them
+       updates the underlying value, and the other two follow. */
+    function setShare(s, key, pct, r) {
+      // Make `key` represent pct% of the base, keeping the other direct costs unchanged.
+      const others = r.base - s[key];
+      if (others <= 0) return;
+      const p = clamp(pct, 0, 99) / 100;
+      s[key] = p * others / (1 - p);
+    }
+
+    function directRow(key, label) {
+      return {
+        key, label, group: "direct", hint: "₹ amount · % of base cost", max: 200000, step: 1000,
+        amt: (s, r) => s[key],
+        pct: (s, r) => (r.base > 0 ? s[key] / r.base * 100 : 0),
+        setAmt: (s, r, v) => { s[key] = clamp(v, 0, 1e9); },
+        setPct: (s, r, v) => setShare(s, key, v, r)
+      };
+    }
+
+    const ROWS = [
+      directRow("materials", "Materials"),
+      directRow("stationery", "Stationery & Decor"),
+      directRow("labour", "Labour & Crew"),
+      {
+        key: "contingencyPct", label: "Contingency Buffer (%)", group: "rate", hint: "% of base direct cost",
+        max: 25, step: 0.5,
+        amt: (s, r) => r.contingencyAmt, pct: s => s.contingencyPct,
+        setAmt: (s, r, v) => { if (r.base > 0) s.contingencyPct = clamp(v / r.base * 100, 0, 100); },
+        setPct: (s, r, v) => { s.contingencyPct = clamp(v, 0, 100); }
+      },
+      {
+        key: "marginPct", label: "Profit Margin (%)", group: "rate", hint: "% of pre-tax quote",
+        max: 60, step: 0.1,
+        amt: (s, r) => r.profitAmt, pct: s => s.marginPct,
+        setAmt: (s, r, v) => { if (r.costWithBuffer > 0) s.marginPct = clamp(v / (r.costWithBuffer + v) * 100, 0, 95); },
+        setPct: (s, r, v) => { s.marginPct = clamp(v, 0, 95); }
+      },
+      {
+        key: "gstPct", label: "GST Rate (%)", group: "rate", hint: "% of pre-tax quote",
+        max: 28, step: 0.5,
+        amt: (s, r) => r.gstAmt, pct: s => s.gstPct,
+        setAmt: (s, r, v) => { if (r.preTax > 0) s.gstPct = clamp(v / r.preTax * 100, 0, 100); },
+        setPct: (s, r, v) => { s.gstPct = clamp(v, 0, 100); }
+      },
+      {
+        key: "feePct", label: "Payment Link Fee (%)", group: "rate", hint: "% of final quote",
+        max: 10, step: 0.01,
+        amt: (s, r) => r.feeAmt, pct: s => s.feePct,
+        setAmt: (s, r, v) => { if (r.subtotal > 0) s.feePct = clamp(v / (r.subtotal + v) * 100, 0, 50); },
+        setPct: (s, r, v) => { s.feePct = clamp(v, 0, 50); }
+      }
+    ];
+    const ROW_BY_KEY = Object.fromEntries(ROWS.map(r => [r.key, r]));
+
+    function rowHTML(row) {
+      const k = row.key;
+      return `
+        <div class="param">
+          <div class="pname">${row.label}<small>${row.hint}</small></div>
+          <div class="pfields">
+            <label class="field"><span class="pre">₹</span>
+              <input type="number" inputmode="decimal" min="0" step="any" data-key="${k}" data-kind="amt" aria-label="${row.label} amount in rupees" /></label>
+            <label class="field">
+              <input type="number" inputmode="decimal" min="0" step="any" data-key="${k}" data-kind="pct" aria-label="${row.label} percent" /><span class="suf">%</span></label>
+          </div>
+          <input type="range" min="0" max="${row.max}" step="${row.step}" data-key="${k}" data-kind="slider" aria-label="${row.label} slider" />
+        </div>`;
+    }
+
+    document.getElementById("directParams").innerHTML = ROWS.filter(r => r.group === "direct").map(rowHTML).join("");
+    document.getElementById("rateParams").innerHTML = ROWS.filter(r => r.group === "rate").map(rowHTML).join("");
+    ROWS.forEach(row => {
+      const q = kind => document.querySelector(`[data-key="${row.key}"][data-kind="${kind}"]`);
+      row.refs = { amt: q("amt"), pct: q("pct"), slider: q("slider") };
+    });
+
+    /* ================= Chart ================= */
+    const SLICES = [
+      { name: "Materials",         color: "#8ab4f8", val: (s, r) => s.materials },
+      { name: "Stationery",        color: "#a3aae6", val: (s, r) => s.stationery },
+      { name: "Labour",            color: "#4ade80", val: (s, r) => s.labour },
+      { name: "Contingency",       color: "#f5f5f5", val: (s, r) => r.contingencyAmt },
+      { name: "Profit",            color: "#d8d3b8", val: (s, r) => r.profitAmt },
+      { name: "GST",               color: "#67e8f9", val: (s, r) => r.gstAmt },
+      { name: "Payment Link Fee",  color: "#fde68a", val: (s, r) => r.feeAmt }
+    ];
+
+    document.getElementById("legend").innerHTML =
+      SLICES.map(s => `<span><i style="background:${s.color}"></i>${s.name}</span>`).join("");
+
+    const centerText = {
+      id: "centerText",
+      afterDraw(c) {
+        const { ctx, chartArea: { left, right, top, bottom } } = c;
+        const cx = (left + right) / 2, cy = (top + bottom) / 2;
+        ctx.save();
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "#9aa0a6";
+        ctx.font = "italic 13px Georgia, serif";
+        ctx.fillText("Total Quote", cx, cy - 15);
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 22px ui-monospace, Menlo, Consolas, monospace";
+        ctx.fillText(c.$total || "", cx, cy + 12);
+        ctx.restore();
+      }
+    };
+
+    const chart = new Chart(document.getElementById("quoteChart"), {
+      type: "doughnut",
+      data: {
+        labels: SLICES.map(s => s.name),
+        datasets: [{
+          data: SLICES.map(() => 1),
+          backgroundColor: SLICES.map(s => s.color),
+          borderWidth: 0,
+          borderRadius: 14,
+          spacing: 5
+        }]
+      },
+      options: {
+        cutout: "74%",
+        animation: { duration: 250 },
+        layout: { padding: 6 },
+        plugins: {
+          legend: { display: false },
+          tooltip: { callbacks: { label: c => ` ${c.label}: ${fmt2(c.parsed)}` } }
+        }
+      },
+      plugins: [centerText]
+    });
+
+    /* ================= Render ================= */
+    function setField(el, val, force) {
+      if (!force && document.activeElement === el) return; // don't fight the user while typing
+      el.value = val;
+    }
+
+    function setFill(slider) {
+      const min = Number(slider.min), max = Number(slider.max);
+      const f = clamp((Number(slider.value) - min) / (max - min), 0, 1) * 100;
+      slider.style.setProperty("--fill", f + "%");
+    }
+
+    function render(force = false) {
+      const s = state, r = calc(s);
+
+      document.getElementById("finalBig").textContent = fmt2(r.finalQuote);
+      document.getElementById("feeAmt").textContent = fmt2(r.feeAmt);
+      document.getElementById("feeShare").textContent =
+        (r.finalQuote > 0 ? r.feeAmt / r.finalQuote * 100 : 0).toFixed(2) + "%";
+      document.getElementById("rBase").textContent = fmt2(r.base);
+      document.getElementById("rCwb").textContent = fmt2(r.costWithBuffer);
+      document.getElementById("rPreTax").textContent = fmt2(r.preTax);
+      document.getElementById("rGstLabel").textContent = `GST (${round2(s.gstPct)}%)`;
+      document.getElementById("rGst").textContent = fmt2(r.gstAmt);
+      document.getElementById("rSubtotal").textContent = fmt2(r.subtotal);
+
+      ROWS.forEach(row => {
+        setField(row.refs.amt, round2(row.amt(s, r)), force);
+        setField(row.refs.pct, round2(row.pct(s, r)), force);
+        row.refs.slider.value = s[row.key];
+        setFill(row.refs.slider);
+      });
+
+      const values = SLICES.map(sl => sl.val(s, r));
+      const total = values.reduce((a, b) => a + b, 0);
+      document.getElementById("breakdownRows").innerHTML = SLICES.map((sl, i) => {
+        const share = total > 0 ? values[i] / total * 100 : 0;
+        return `<tr><td><i style="background:${sl.color}"></i>${sl.name}</td><td>${fmt2(values[i])}</td><td>${share.toFixed(1)}%</td></tr>`;
+      }).join("");
+      document.getElementById("tAmt").textContent = fmt2(total);
+
+      const ds = chart.data.datasets[0];
+      if (total > 0) {
+        ds.data = values;
+        ds.backgroundColor = SLICES.map(x => x.color);
+      } else {
+        ds.data = [1];
+        ds.backgroundColor = ["#2c2c30"];
+      }
+      chart.data.labels = total > 0 ? SLICES.map(x => x.name) : ["No amounts yet"];
+      chart.$total = fmt0(r.finalQuote);
+      chart.update();
+    }
+
+    /* ================= Events ================= */
+    document.addEventListener("input", e => {
+      const t = e.target;
+      const row = ROW_BY_KEY[t.dataset && t.dataset.key];
+      if (!row || t.value === "") return;
+      const v = Number(t.value);
+      if (!isFinite(v)) return;
+      const r = calc(state);
+      const kind = t.dataset.kind;
+      if (kind === "slider") state[row.key] = v;
+      else if (kind === "amt") row.setAmt(state, r, Math.max(0, v));
+      else row.setPct(state, r, Math.max(0, v));
+      render();
+    });
+    // Tidy up formatting once the user leaves a field.
+    document.addEventListener("change", e => {
+      if (e.target.dataset && e.target.dataset.key) render(true);
+    });
+    document.getElementById("btnReset").addEventListener("click", () => {
+      Object.assign(state, DEFAULTS);
+      render(true);
+    });
+
+    /* ================= Downloads ================= */
+    const stamp = () => new Date().toISOString().slice(0, 10);
+    const niceDate = () => new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+
+    let toastTimer;
+    function toast(msg, ms = 4500) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("show"), ms);
+    }
+
+    function saveBlob(blob, filename) {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    }
+
+    async function withBusy(btn, fn) {
+      const label = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "Working…";
+      try { await fn(); }
+      catch (err) { console.error(err); toast("Sorry, that download failed: " + err.message); }
+      finally { btn.disabled = false; btn.textContent = label; }
+    }
+
+    async function renderReportCanvas() {
+      document.getElementById("repDate").textContent = niceDate();
+      chart.update("none"); // make sure the doughnut is fully drawn before capture
+      return html2canvas(document.getElementById("report"), { backgroundColor: "#0e0e10", scale: 2, useCORS: true });
+    }
+
+    document.getElementById("btnPng").addEventListener("click", e => withBusy(e.currentTarget, async () => {
+      const canvas = await renderReportCanvas();
+      const blob = await new Promise(res => canvas.toBlob(res, "image/png"));
+      saveBlob(blob, `party-quote-${stamp()}.png`);
+    }));
+
+    document.getElementById("btnPdf").addEventListener("click", e => withBusy(e.currentTarget, async () => {
+      const canvas = await renderReportCanvas();
+      const { jsPDF } = window.jspdf;
+      const pdf = new jsPDF({ orientation: "p", unit: "pt", format: "a4" });
+      const pw = pdf.internal.pageSize.getWidth();
+      const ph = pdf.internal.pageSize.getHeight();
+      const m = 28;
+      pdf.setFillColor(14, 14, 16);
+      pdf.rect(0, 0, pw, ph, "F");
+      const ratio = Math.min((pw - 2 * m) / canvas.width, (ph - 2 * m) / canvas.height);
+      const w = canvas.width * ratio, h = canvas.height * ratio;
+      // JPEG keeps the PDF small (an uncompressed PNG would be ~10 MB).
+      pdf.addImage(canvas.toDataURL("image/jpeg", 0.95), "JPEG", (pw - w) / 2, m, w, h);
+      pdf.save(`party-quote-${stamp()}.pdf`);
+    }));
+
+    /* Google Sheet: a browser page can't create a Sheet without Google sign-in/API access,
+       so we copy the quote (with live formulas) to the clipboard and open a blank Sheet. */
+    function sheetRows() {
+      const s = state, r = calc(s);
+      return [
+        ["Corporate Party Order Quote"],                                        // 1
+        ["Generated", new Date().toLocaleString("en-IN")],                      // 2
+        [],                                                                     // 3
+        ["Inputs", "Value"],                                                    // 4
+        ["Materials (INR)", s.materials],                                       // 5
+        ["Stationery & Decor (INR)", s.stationery],                             // 6
+        ["Labour & Crew (INR)", s.labour],                                      // 7
+        ["Contingency Buffer (%)", s.contingencyPct + "%"],                     // 8
+        ["Profit Margin (%)", s.marginPct + "%"],                               // 9
+        ["GST Rate (%)", s.gstPct + "%"],                                       // 10
+        ["Payment Link Fee (%)", s.feePct + "%"],                               // 11
+        [],                                                                     // 12
+        ["Calculation", "Amount (INR)"],                                        // 13
+        ["Base Direct Costs", "=SUM(B5:B7)"],                                   // 14
+        ["Contingency", "=B14*B8"],                                             // 15
+        ["Cost + Contingency", "=B14+B15"],                                     // 16
+        ["Pre-Tax Quote (incl. Profit)", "=B16/(1-B9)"],                        // 17
+        ["Profit", "=B17-B16"],                                                 // 18
+        ["GST", "=B17*B10"],                                                    // 19
+        ["Subtotal before Link Fee", "=B17+B19"],                               // 20
+        ["Final Quote (Incl. GST & Link Fee)", "=B20/(1-B11)"],                 // 21
+        ["Payment Link Fee", "=B21-B20"],                                       // 22
+        [],                                                                     // 23
+        ["Breakdown", "Amount (INR)", "Share of final quote"],                  // 24
+        ["Materials", "=B5", '=TEXT(B25/$B$21,"0.0%")'],                        // 25
+        ["Stationery", "=B6", '=TEXT(B26/$B$21,"0.0%")'],                       // 26
+        ["Labour", "=B7", '=TEXT(B27/$B$21,"0.0%")'],                           // 27
+        ["Contingency", "=B15", '=TEXT(B28/$B$21,"0.0%")'],                     // 28
+        ["Profit", "=B18", '=TEXT(B29/$B$21,"0.0%")'],                          // 29
+        ["GST", "=B19", '=TEXT(B30/$B$21,"0.0%")'],                             // 30
+        ["Payment Link Fee", "=B22", '=TEXT(B31/$B$21,"0.0%")']                 // 31
+      ];
+    }
+
+    document.getElementById("btnSheet").addEventListener("click", e => withBusy(e.currentTarget, async () => {
+      const rows = sheetRows();
+      const tsv = rows.map(r => r.join("\t")).join("\n");
+      const csv = rows.map(r => r.map(c => {
+        const v = String(c);
+        return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+      }).join(",")).join("\n");
+
+      const win = window.open("https://sheets.new", "_blank"); // open synchronously (popup rules)
+      try {
+        await navigator.clipboard.writeText(tsv);
+        toast(win
+          ? "Copied! In the new Google Sheet, click cell A1 and press Ctrl+V (Cmd+V on Mac)."
+          : "Copied! Open sheets.new, click cell A1 and paste.", 9000);
+      } catch (err) {
+        saveBlob(new Blob([csv], { type: "text/csv" }), `party-quote-${stamp()}.csv`);
+        toast("Couldn't copy, so a CSV was downloaded. In Google Sheets use File → Import → Upload.", 9000);
+      }
+    }));
+
+    /* ================= Go ================= */
+    document.getElementById("repDate").textContent = niceDate();
+    render(true);
+  </script>
+</body>
+</html>
