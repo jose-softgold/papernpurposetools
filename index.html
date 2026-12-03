@@ -177,7 +177,7 @@
 
           <div class="feecard">
             <div><small>Payment Link Fee</small><b id="feeAmt">₹0.00</b></div>
-            <div class="r"><small>Effective Share</small><b id="feeShare">0.00%</b></div>
+            <div class="r"><small id="feeGstLabel">GST on fee</small><b id="feeGstAmt">₹0.00</b></div>
           </div>
 
           <div class="rows">
@@ -187,6 +187,8 @@
             <div class="row"><span>Pre-Tax Quote</span><span id="rPreTax"></span></div>
             <div class="row"><span id="rGstLabel">GST</span><span id="rGst"></span></div>
             <div class="row"><span>Subtotal before Link Fee</span><span id="rSubtotal"></span></div>
+            <div class="row"><span id="rFeeLabel">Payment Link Fee</span><span id="rFee"></span></div>
+            <div class="row"><span id="rFeeGstLabel">GST on Payment Link</span><span id="rFeeGst"></span></div>
           </div>
         </div>
 
@@ -201,7 +203,7 @@
         <tbody id="breakdownRows"></tbody>
         <tfoot><tr><td>Total</td><td id="tAmt"></td><td></td></tr></tfoot>
       </table>
-      <div class="tnote">Rate is the percentage you entered: contingency and profit are % of the base direct cost, GST is % of the pre-tax quote, and the payment link fee is % of the final quote.</div>
+      <div class="tnote">Rate is the percentage you entered: contingency and profit are % of the base direct cost, GST is % of the pre-tax quote, the payment link fee is % of the subtotal, and GST on that fee uses the GST rate.</div>
     </section>
 
     <div class="downloads">
@@ -258,7 +260,7 @@
       contingencyPct: 5,
       marginPct: 30,
       gstPct: 18,
-      feePct: 2.36
+      feePct: 2
     };
     const DIRECT_KEYS = ["materials", "stationery", "labour"];
     const DEFAULT_RATIO = { materials: 27 / 45, stationery: 6 / 45, labour: 12 / 45 };
@@ -305,22 +307,23 @@
       const preTax = base + contingencyAmt + profitAmt;
       const gstAmt = preTax * s.gstPct / 100;
       const subtotal = preTax + gstAmt;
-      // Payment link fee is a gross-up: the fee is a % of the amount the customer pays.
-      const finalQuote = subtotal / Math.max(0.01, 1 - s.feePct / 100);
-      const feeAmt = finalQuote - subtotal;
-      return { base, contingencyAmt, costWithBuffer, preTax, profitAmt, gstAmt, subtotal, finalQuote, feeAmt };
+      // The link fee is added on top, then GST (at the GST rate) is added on that fee.
+      const feeAmt = subtotal * s.feePct / 100;
+      const feeGstAmt = feeAmt * s.gstPct / 100;
+      const finalQuote = subtotal + feeAmt + feeGstAmt;
+      return { base, contingencyAmt, costWithBuffer, preTax, profitAmt, gstAmt, subtotal, feeAmt, feeGstAmt, finalQuote };
     }
 
     /* ================= Editable rows =================
        Every row has a ₹ field, a % field and a slider. Editing any of them
        updates the underlying value, and the other two follow. */
     /* The % next to a direct expense is its share of the FINAL quote (same as the table).
-       final = M * base, where M = (1+contingency+profit)(1+GST) / (1-fee) does not depend on the expenses.
+       final = M * base, where M = (1+contingency+profit)(1+GST)(1 + fee%(1+GST)) does not depend on the expenses.
        With share p, expense x and other expenses O:  x = p*M*O / (1 - p*M)  */
     function setFinalShare(s, key, pct) {
       const c = s.contingencyPct / 100, g = s.gstPct / 100;
       const p = s.marginPct / 100, f = s.feePct / 100;
-      const M = (1 + c + p) * (1 + g) / Math.max(0.01, 1 - f);
+      const M = (1 + c + p) * (1 + g) * (1 + f * (1 + g));
       const others = DIRECT_KEYS.filter(k => k !== key).reduce((a, k) => a + s[k], 0);
       const q = Math.min(clamp(pct, 0, 100) / 100 * M, 0.99); // keep p*M below 1
       s[key] = q * others / (1 - q);
@@ -385,10 +388,10 @@
         setPct: (s, r, v) => { s.gstPct = clamp(v, 0, 100); }
       },
       {
-        key: "feePct", label: "Payment Link Fee (%)", group: "rate", hint: "% of final quote",
+        key: "feePct", label: "Payment Link Fee (%)", group: "rate", hint: "% of subtotal, GST is added on this fee",
         max: 10, step: 0.01,
         amt: (s, r) => r.feeAmt, pct: s => s.feePct,
-        setAmt: (s, r, v) => { if (r.subtotal > 0) s.feePct = clamp(v / (r.subtotal + v) * 100, 0, 50); },
+        setAmt: (s, r, v) => { if (r.subtotal > 0) s.feePct = clamp(v / r.subtotal * 100, 0, 50); },
         setPct: (s, r, v) => { s.feePct = clamp(v, 0, 50); }
       }
     ];
@@ -426,7 +429,8 @@
       { name: "Contingency",       color: "#f5f5f5", val: (s, r) => r.contingencyAmt, rate: s => round2(s.contingencyPct) },
       { name: "Profit",            color: "#d8d3b8", val: (s, r) => r.profitAmt,      rate: s => round2(s.marginPct) },
       { name: "GST",               color: "#67e8f9", val: (s, r) => r.gstAmt,         rate: s => round2(s.gstPct) },
-      { name: "Payment Link Fee",  color: "#fde68a", val: (s, r) => r.feeAmt,         rate: s => round2(s.feePct) }
+      { name: "Payment Link Fee",  color: "#fde68a", val: (s, r) => r.feeAmt,         rate: s => round2(s.feePct) },
+      { name: "GST on Link Fee",   color: "#fdba74", val: (s, r) => r.feeGstAmt,      rate: s => round2(s.gstPct) }
     ];
 
     document.getElementById("legend").innerHTML =
@@ -508,8 +512,8 @@
 
       document.getElementById("finalBig").textContent = fmt2(r.finalQuote);
       document.getElementById("feeAmt").textContent = fmt2(r.feeAmt);
-      document.getElementById("feeShare").textContent =
-        (r.finalQuote > 0 ? r.feeAmt / r.finalQuote * 100 : 0).toFixed(2) + "%";
+      document.getElementById("feeGstLabel").textContent = `GST on fee (${round2(s.gstPct)}%)`;
+      document.getElementById("feeGstAmt").textContent = fmt2(r.feeGstAmt);
       document.getElementById("rBase").textContent = fmt2(r.base);
       document.getElementById("rContLabel").textContent = `Contingency (${round2(s.contingencyPct)}% of base)`;
       document.getElementById("rCont").textContent = fmt2(r.contingencyAmt);
@@ -519,6 +523,10 @@
       document.getElementById("rGstLabel").textContent = `GST (${round2(s.gstPct)}%)`;
       document.getElementById("rGst").textContent = fmt2(r.gstAmt);
       document.getElementById("rSubtotal").textContent = fmt2(r.subtotal);
+      document.getElementById("rFeeLabel").textContent = `Payment Link Fee (${round2(s.feePct)}% of subtotal)`;
+      document.getElementById("rFee").textContent = fmt2(r.feeAmt);
+      document.getElementById("rFeeGstLabel").textContent = `GST on Payment Link (${round2(s.gstPct)}% of the fee)`;
+      document.getElementById("rFeeGst").textContent = fmt2(r.feeGstAmt);
 
       ROWS.forEach(row => {
         setField(row.refs.amt, round2(row.amt(s, r)), force);
@@ -657,27 +665,30 @@
         ["Contingency Buffer (% of base cost)", s.contingencyPct + "%"],        // 8
         ["Profit (% of base cost)", s.marginPct + "%"],                         // 9
         ["GST Rate (%)", s.gstPct + "%"],                                       // 10
-        ["Payment Link Fee (%)", s.feePct + "%"],                               // 11
+        ["Payment Link Fee (% of subtotal)", s.feePct + "%"],                   // 11
         [],                                                                     // 12
         ["Calculation", "Amount (INR)"],                                        // 13
         ["Base Direct Costs", "=SUM(B5:B7)"],                                   // 14
         ["Contingency", "=B14*B8"],                                             // 15
         ["Cost + Contingency", "=B14+B15"],                                     // 16
-        ["Pre-Tax Quote (incl. Profit)", "=B16+B18"],                           // 17
+        ["Pre-Tax Quote", "=B16+B18"],                                          // 17
         ["Profit", "=B14*B9"],                                                  // 18
         ["GST", "=B17*B10"],                                                    // 19
         ["Subtotal before Link Fee", "=B17+B19"],                               // 20
-        ["Final Quote (Incl. GST & Link Fee)", "=B20/(1-B11)"],                 // 21
-        ["Payment Link Fee", "=B21-B20"],                                       // 22
-        [],                                                                     // 23
-        ["Breakdown", "Amount (INR)", "Share of final quote"],                  // 24
-        ["Materials", "=B5", '=TEXT(B25/$B$21,"0.0%")'],                        // 25
-        ["Stationery & Logistics", "=B6", '=TEXT(B26/$B$21,"0.0%")'],           // 26
-        ["Labour", "=B7", '=TEXT(B27/$B$21,"0.0%")'],                           // 27
-        ["Contingency", "=B15", '=TEXT(B28/$B$21,"0.0%")'],                     // 28
-        ["Profit", "=B18", '=TEXT(B29/$B$21,"0.0%")'],                          // 29
-        ["GST", "=B19", '=TEXT(B30/$B$21,"0.0%")'],                             // 30
-        ["Payment Link Fee", "=B22", '=TEXT(B31/$B$21,"0.0%")']                 // 31
+        ["Payment Link Fee", "=B20*B11"],                                       // 21
+        ["GST on Payment Link", "=B21*B10"],                                    // 22
+        ["Final Quote", "=B20+B21+B22"],                                        // 23
+        [],                                                                     // 24
+        ["Breakdown", "Amount (INR)"],                                          // 25
+        ["Materials", "=B5"],                                                   // 26
+        ["Stationery & Logistics", "=B6"],                                      // 27
+        ["Labour", "=B7"],                                                      // 28
+        ["Contingency", "=B15"],                                                // 29
+        ["Profit", "=B18"],                                                     // 30
+        ["GST", "=B19"],                                                        // 31
+        ["Payment Link Fee", "=B21"],                                           // 32
+        ["GST on Payment Link", "=B22"],                                        // 33
+        ["Total", "=B23"]                                                       // 34
       ];
     }
 
