@@ -65,6 +65,7 @@
     }
     .rows .row:last-child { border-bottom: 0; }
     .rows .row span:last-child { font-family: var(--mono); color: var(--text); }
+    .rows .row.strong span { color: var(--text); font-weight: 600; }
 
     .chartbox { position: relative; width: 100%; max-width: 330px; aspect-ratio: 1; margin: 0 auto; }
     .legend {
@@ -79,7 +80,9 @@
     th:nth-child(n+2), td:nth-child(n+2) { text-align: right; font-family: var(--mono); }
     th:nth-child(n+2) { font-family: inherit; }
     td i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; }
+    tr.subrow td { font-weight: 600; background: rgba(255,255,255,.03); }
     tfoot td { font-weight: 600; border-bottom: 0; }
+    .tnote { color: var(--muted); font-size: 11px; margin: 10px 2px 0; line-height: 1.5; }
 
     /* ---------- Downloads ---------- */
     .downloads { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; align-items: center; margin: 16px 2px; }
@@ -98,24 +101,16 @@
     .params { background: var(--panel); border-radius: 28px; padding: 24px 26px 18px; }
     .phead { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 8px; }
     .phead h2 { font-size: 20px; font-weight: 500; margin: 0; }
-    .phactions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-    .seg { display: inline-flex; border: 1px solid #4a4a50; border-radius: 999px; padding: 3px; }
-    .seg button { border: 0; padding: 7px 14px; }
-    .seg button.active { background: #fff; color: #111; }
-    .seg button.active:hover { background: #fff; }
-    .budget-note { color: var(--muted); font-size: 12px; margin: -4px 0 12px; }
-    .param.locked { opacity: .5; }
-    .param.locked input { cursor: not-allowed; }
-    .budget-group .param { max-width: 420px; }
     .group { margin-top: 16px; }
-    .group h3 { font-size: 14px; font-weight: 600; margin: 0 0 12px; }
+    .group h3 { font-size: 14px; font-weight: 600; margin: 0 0 12px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .group h3 .grow { margin-left: auto; }
+    .group h3 .total { font-family: var(--mono); font-weight: 500; font-size: 12px; color: var(--muted); }
+    .group-note { color: var(--muted); font-size: 12px; margin: -4px 0 12px; line-height: 1.5; }
     .pgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 6px 36px; }
     .param { margin-bottom: 16px; }
-    .pname { font-size: 13px; margin-bottom: 8px; }
-    .pname { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+    .pname { font-size: 13px; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .pname small { color: var(--muted); font-size: 11px; }
-    .tnote { color: var(--muted); font-size: 11px; margin: 10px 2px 0; line-height: 1.5; }
-    .pfields { display: flex; gap: 8px; }
+    .pfields { display: flex; gap: 8px; align-items: center; }
     .field {
       display: flex; align-items: center; gap: 4px;
       background: var(--panel-2); border: 1px solid var(--line); border-radius: 9px;
@@ -129,13 +124,24 @@
       font-family: var(--mono); font-size: 14px; padding: 8px 0;
       -moz-appearance: textfield; appearance: textfield;
     }
+    .field input:disabled { color: var(--muted); cursor: not-allowed; }
     .field input::-webkit-outer-spin-button,
     .field input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    .param.locked .field, .param.locked input[type="range"] { opacity: .55; }
+
+    .chip { margin-left: auto; padding: 3px 11px; font-size: 11px; color: var(--muted); }
+    .chip.fixed { background: #fff; color: #111; border-color: #fff; }
+    .chip.fixed:hover { background: #e6e6e6; }
+    .lockbtn { padding: 8px 14px; white-space: nowrap; }
+    .switch { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 2px 0 6px; cursor: pointer; }
+    .switch input { width: 16px; height: 16px; accent-color: #fff; cursor: pointer; }
+    .budget-group .param { max-width: 480px; }
 
     input[type="range"] {
       -webkit-appearance: none; appearance: none;
       width: 100%; height: 20px; background: transparent; margin: 8px 0 0; cursor: pointer;
     }
+    input[type="range"]:disabled { cursor: not-allowed; }
     input[type="range"]::-webkit-slider-runnable-track {
       height: 3px; border-radius: 2px;
       background: linear-gradient(to right, #fff var(--fill, 0%), #3c3c41 var(--fill, 0%));
@@ -165,7 +171,7 @@
 <body>
   <div class="wrap">
     <h1>Corporate Party Order Calculator</h1>
-    <p class="sub">Drag a slider, or type a ₹ amount or a % value. Everything recalculates instantly.</p>
+    <p class="sub">Enter a budget and split it between the items. An item you edit stays fixed; the others adjust so the split always adds up to 100%.</p>
 
     <section class="report" id="report">
       <div class="rhead"><span>Corporate Party Order Quote</span><span id="repDate"></span></div>
@@ -176,19 +182,17 @@
           <div class="big" id="finalBig">₹0.00</div>
 
           <div class="feecard">
-            <div><small>Payment Link Fee</small><b id="feeAmt">₹0.00</b></div>
+            <div><small id="feeLabel">Payment Link Fee</small><b id="feeAmt">₹0.00</b></div>
             <div class="r"><small id="feeGstLabel">GST on fee</small><b id="feeGstAmt">₹0.00</b></div>
           </div>
 
           <div class="rows">
-            <div class="row"><span>Base Direct Costs</span><span id="rBase"></span></div>
-            <div class="row"><span id="rContLabel">Contingency</span><span id="rCont"></span></div>
-            <div class="row"><span id="rProfitLabel">Profit</span><span id="rProfit"></span></div>
-            <div class="row"><span>Pre-Tax Quote</span><span id="rPreTax"></span></div>
+            <div class="row"><span>Amount split between the 5 items</span><span id="rPool"></span></div>
             <div class="row"><span id="rGstLabel">GST</span><span id="rGst"></span></div>
-            <div class="row"><span>Subtotal before Link Fee</span><span id="rSubtotal"></span></div>
+            <div class="row"><span>Subtotal</span><span id="rSubtotal"></span></div>
             <div class="row"><span id="rFeeLabel">Payment Link Fee</span><span id="rFee"></span></div>
             <div class="row"><span id="rFeeGstLabel">GST on Payment Link</span><span id="rFeeGst"></span></div>
+            <div class="row strong"><span>Final Quote</span><span id="rFinal"></span></div>
           </div>
         </div>
 
@@ -199,11 +203,11 @@
       </div>
 
       <table>
-        <thead><tr><th>Category</th><th>Amount (₹)</th><th>Rate</th></tr></thead>
+        <thead><tr><th>Category</th><th>Amount (₹)</th><th>%</th></tr></thead>
         <tbody id="breakdownRows"></tbody>
-        <tfoot><tr><td>Total</td><td id="tAmt"></td><td></td></tr></tfoot>
+        <tfoot><tr><td>Final Quote</td><td id="tFinal"></td><td></td></tr></tfoot>
       </table>
-      <div class="tnote">Rate is the percentage you entered: contingency and profit are % of the base direct cost, GST is % of the pre-tax quote, the payment link fee is % of the subtotal, and GST on that fee uses the GST rate.</div>
+      <div class="tnote">The five items show their % of the amount being split, and those add up to 100%. GST shows its rate on that amount, the payment link fee shows its rate on the subtotal, and GST on the fee uses the GST rate.</div>
     </section>
 
     <div class="downloads">
@@ -216,35 +220,57 @@
     <section class="params">
       <div class="phead">
         <h2>Quote Parameters</h2>
-        <div class="phactions">
-          <div class="seg" role="group" aria-label="Calculation mode">
-            <button type="button" data-mode="expenses" class="active">Start from expenses</button>
-            <button type="button" data-mode="budget">Start from budget</button>
-          </div>
-          <button id="btnReset">Reset Defaults</button>
-        </div>
+        <button id="btnReset">Reset Defaults</button>
       </div>
 
       <div class="group budget-group">
-        <h3>Total Budget (₹, before GST &amp; payment link fee)</h3>
-        <div class="budget-note" id="budgetNote"></div>
+        <h3 id="budgetHeading">Total Budget</h3>
+        <div class="group-note" id="budgetNote"></div>
         <div class="param" id="budgetParam">
           <div class="pfields">
             <label class="field"><span class="pre">₹</span>
               <input type="number" inputmode="decimal" min="0" step="any" id="budgetInput" data-budget="input" aria-label="Total budget in rupees" /></label>
+            <button type="button" id="btnBudgetLock" class="lockbtn">Lock budget</button>
           </div>
           <input type="range" min="0" max="500000" step="1000" id="budgetSlider" data-budget="slider" aria-label="Total budget slider" />
         </div>
+        <label class="switch"><input type="checkbox" id="chkIncludes" /> Budget includes GST and payment link</label>
       </div>
 
       <div class="group">
-        <h3>Direct Expenses, Contingency &amp; Profit (₹)</h3>
-        <div class="pgrid" id="directParams"></div>
+        <h3>Budget split <span class="total" id="splitTotal"></span></h3>
+        <div class="group-note">Edit any item (₹ amount, % or slider) and it turns <b>Fixed</b>. The items still on <b>Auto</b> adjust so the total stays at 100%. Click Fixed to release an item.</div>
+        <div class="pgrid" id="itemParams"></div>
       </div>
 
       <div class="group">
-        <h3>Taxes &amp; Payment Link Gross-up</h3>
-        <div class="pgrid" id="rateParams"></div>
+        <h3>GST &amp; Payment Link <span class="grow"></span><button type="button" id="btnTaxLock" class="lockbtn">Unlock rates</button></h3>
+        <div class="group-note" id="taxNote"></div>
+        <div class="pgrid" id="taxParams">
+          <div class="param">
+            <div class="pname">GST Rate (%)<small>% of the amount split between the items</small></div>
+            <div class="pfields">
+              <label class="field"><span class="pre">₹</span><input type="number" id="gstAmtField" disabled aria-label="GST amount in rupees" /></label>
+              <label class="field"><input type="number" inputmode="decimal" min="0" step="any" id="gstPctField" data-tax="gstPct" data-kind="pct" aria-label="GST rate percent" /><span class="suf">%</span></label>
+            </div>
+            <input type="range" min="0" max="28" step="0.5" id="gstSlider" data-tax="gstPct" data-kind="slider" aria-label="GST rate slider" />
+          </div>
+          <div class="param">
+            <div class="pname">Payment Link Fee (%)<small>% of the subtotal</small></div>
+            <div class="pfields">
+              <label class="field"><span class="pre">₹</span><input type="number" id="feeAmtField" disabled aria-label="Payment link fee in rupees" /></label>
+              <label class="field"><input type="number" inputmode="decimal" min="0" step="any" id="feePctField" data-tax="feePct" data-kind="pct" aria-label="Payment link fee percent" /><span class="suf">%</span></label>
+            </div>
+            <input type="range" min="0" max="10" step="0.01" id="feeSlider" data-tax="feePct" data-kind="slider" aria-label="Payment link fee slider" />
+          </div>
+          <div class="param">
+            <div class="pname">GST on Payment Link<small>GST rate applied to the fee</small></div>
+            <div class="pfields">
+              <label class="field"><span class="pre">₹</span><input type="number" id="feeGstAmtField" disabled aria-label="GST on payment link in rupees" /></label>
+              <label class="field"><input type="number" id="feeGstPctField" disabled aria-label="GST on payment link percent" /><span class="suf">%</span></label>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
   </div>
@@ -252,185 +278,116 @@
   <div class="toast" id="toast"></div>
 
   <script>
-    /* ================= Model ================= */
-    const DEFAULTS = {
-      materials: 27000,   // 60% of the ₹45,000 direct cost
-      stationery: 6000,
-      labour: 12000,
-      contingencyPct: 5,
-      marginPct: 30,
-      gstPct: 18,
-      feePct: 2
+    /* ================= Model =================
+       pool  = the amount that is split between the five items.
+       - Budget excludes tax:  pool = budget; GST, the payment link fee and GST on the fee are added on top.
+       - Budget includes tax:  pool = budget / ((1+g)(1+f(1+g))), so items + GST + fee + GST on fee = budget.
+       Each item has a `share` of the pool; the five shares always add up to 1 (100%). */
+    const ITEMS = [
+      { key: "materials",   label: "Materials",              color: "#8ab4f8" },
+      { key: "stationery",  label: "Stationery & Logistics", color: "#a3aae6" },
+      { key: "labour",      label: "Labour & Crew",          color: "#4ade80" },
+      { key: "contingency", label: "Contingency Buffer",     color: "#f5f5f5" },
+      { key: "profit",      label: "Profit Margin",          color: "#d8d3b8" }
+    ];
+    const ITEM_KEYS = ITEMS.map(i => i.key);
+
+    // Profit 30%, Contingency 5%, and the other 65% split 27 : 6 : 12 (Materials, Stationery, Labour).
+    const DEFAULT_SHARES = {
+      materials: 0.65 * 27 / 45,
+      stationery: 0.65 * 6 / 45,
+      labour: 0.65 * 12 / 45,
+      contingency: 0.05,
+      profit: 0.30
     };
-    const DIRECT_KEYS = ["materials", "stationery", "labour"];
-    const DEFAULT_RATIO = { materials: 27 / 45, stationery: 6 / 45, labour: 12 / 45 };
-    const state = {
-      ...DEFAULTS,
-      mode: "expenses",          // "expenses": sliders drive the quote | "budget": the budget drives the expenses
-      budget: 0,                 // pre-tax quote the user wants to hit (before GST and payment link fee)
-      ratio: { ...DEFAULT_RATIO } // how the direct total is split between the three components
-    };
+
+    function freshState() {
+      return {
+        budget: 80000,
+        includesTax: true,
+        budgetLocked: false,
+        taxLocked: true,
+        gstPct: 18,
+        feePct: 2,
+        shares: { ...DEFAULT_SHARES },
+        pinned: {}                 // keys the user has edited: they keep their value while the others adjust
+      };
+    }
+    let state = freshState();
 
     const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
     const round2 = n => Math.round(n * 100) / 100;
     const fmt0 = n => "₹" + Math.round(n).toLocaleString("en-IN");
     const fmt2 = n => "₹" + n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-    /* Contingency and profit are both a plain % of the base direct cost:
-         preTax = base + base*contingency% + base*profit% = base * (1 + contingency% + profit%)
-       Budget mode works backwards:  base = budget / (1 + contingency% + profit%),
-       then the base is split between Materials, Stationery and Labour using `ratio`. */
-    function applyBudget(s) {
-      if (s.mode !== "budget") return;
-      const base = s.budget / (1 + s.contingencyPct / 100 + s.marginPct / 100);
-      DIRECT_KEYS.forEach(k => { s[k] = base * s.ratio[k]; });
-    }
-
-    function setMode(mode) {
-      if (mode === state.mode) return;
-      if (mode === "budget") {
-        const r = calc(state);
-        state.budget = r.preTax; // start from the current quote so nothing jumps
-        state.ratio = r.base > 0
-          ? Object.fromEntries(DIRECT_KEYS.map(k => [k, state[k] / r.base]))
-          : { ...DEFAULT_RATIO };
-      }
-      state.mode = mode;
-      render(true);
+    function taxFactor(s) {
+      const g = s.gstPct / 100, f = s.feePct / 100;
+      return (1 + g) * (1 + f * (1 + g));
     }
 
     function calc(s) {
-      const base = s.materials + s.stationery + s.labour;
-      const contingencyAmt = base * s.contingencyPct / 100;
-      const costWithBuffer = base + contingencyAmt;
-      const profitAmt = base * s.marginPct / 100;       // profit is a % of the base direct cost
-      const preTax = base + contingencyAmt + profitAmt;
-      const gstAmt = preTax * s.gstPct / 100;
-      const subtotal = preTax + gstAmt;
-      // The link fee is added on top, then GST (at the GST rate) is added on that fee.
-      const feeAmt = subtotal * s.feePct / 100;
-      const feeGstAmt = feeAmt * s.gstPct / 100;
+      const g = s.gstPct / 100, f = s.feePct / 100;
+      const pool = s.includesTax ? s.budget / taxFactor(s) : s.budget;
+      const amounts = Object.fromEntries(ITEM_KEYS.map(k => [k, pool * s.shares[k]]));
+      const gstAmt = pool * g;
+      const subtotal = pool + gstAmt;
+      const feeAmt = subtotal * f;            // payment link fee is a % of the subtotal
+      const feeGstAmt = feeAmt * g;           // GST on the fee, at the GST rate
       const finalQuote = subtotal + feeAmt + feeGstAmt;
-      return { base, contingencyAmt, costWithBuffer, preTax, profitAmt, gstAmt, subtotal, feeAmt, feeGstAmt, finalQuote };
+      return { pool, amounts, gstAmt, subtotal, feeAmt, feeGstAmt, finalQuote };
     }
 
-    /* ================= Editable rows =================
-       Every row has a ₹ field, a % field and a slider. Editing any of them
-       updates the underlying value, and the other two follow. */
-    /* The % next to a direct expense is its share of the FINAL quote (same as the table).
-       final = M * base, where M = (1+contingency+profit)(1+GST)(1 + fee%(1+GST)) does not depend on the expenses.
-       With share p, expense x and other expenses O:  x = p*M*O / (1 - p*M)  */
-    function setFinalShare(s, key, pct) {
-      const c = s.contingencyPct / 100, g = s.gstPct / 100;
-      const p = s.marginPct / 100, f = s.feePct / 100;
-      const M = (1 + c + p) * (1 + g) * (1 + f * (1 + g));
-      const others = DIRECT_KEYS.filter(k => k !== key).reduce((a, k) => a + s[k], 0);
-      const q = Math.min(clamp(pct, 0, 100) / 100 * M, 0.99); // keep p*M below 1
-      s[key] = q * others / (1 - q);
-    }
+    /* Give `key` a new share and pin it. The other unpinned items rebalance (keeping their
+       relative proportions) so all five still add up to 100%. */
+    function setShare(s, key, newShare) {
+      const others = ITEM_KEYS.filter(k => k !== key);
+      const pinnedOthers = others.filter(k => s.pinned[k]);
+      const free = others.filter(k => !s.pinned[k]);
+      const pinnedSum = pinnedOthers.reduce((a, k) => a + s.shares[k], 0);
+      const maxShare = Math.max(0, 1 - pinnedSum);
+      const v = clamp(newShare, 0, maxShare);
+      const capped = newShare > maxShare + 1e-9 || (free.length === 0 && Math.abs(newShare - maxShare) > 1e-9);
 
-    /* After an expense is moved on its own, remember the new split and the new pre-tax total
-       so the budget field follows, and a later budget edit scales from this split. */
-    function syncBudgetFromExpenses(s) {
-      if (s.mode !== "budget") return;
-      const r = calc(s);
-      s.budget = r.preTax;
-      s.ratio = r.base > 0
-        ? Object.fromEntries(DIRECT_KEYS.map(k => [k, s[k] / r.base]))
-        : { ...DEFAULT_RATIO };
-    }
+      s.shares[key] = v;
+      s.pinned[key] = true;
 
-    function directRow(key, label) {
-      return {
-        key, label, group: "direct", hint: "₹ amount · % of final quote", max: 200000, step: 1000,
-        amt: (s, r) => s[key],
-        pct: (s, r) => (r.finalQuote > 0 ? s[key] / r.finalQuote * 100 : 0),
-        setAmt: (s, r, v) => { s[key] = clamp(v, 0, 1e9); },
-        setPct: (s, r, v) => setFinalShare(s, key, v)
-      };
-    }
-
-    const ROWS = [
-      directRow("materials", "Materials"),
-      directRow("stationery", "Stationery & Logistics"),
-      directRow("labour", "Labour & Crew"),
-      {
-        key: "contingencyPct", label: "Contingency Buffer (%)", group: "rate", hint: "% of base direct cost",
-        max: 25, step: 0.5,
-        amt: (s, r) => r.contingencyAmt, pct: s => s.contingencyPct,
-        setAmt: (s, r, v) => {
-          if (s.mode === "budget") {
-            // budget B is fixed: C = B*c/(1+c+p)  =>  c = C*(1+p) / (B - C)
-            const p = s.marginPct / 100;
-            if (s.budget - v > 0) s.contingencyPct = clamp(v * (1 + p) / (s.budget - v) * 100, 0, 100);
-          } else if (r.base > 0) s.contingencyPct = clamp(v / r.base * 100, 0, 100);
-        },
-        setPct: (s, r, v) => { s.contingencyPct = clamp(v, 0, 100); }
-      },
-      {
-        key: "marginPct", label: "Profit Margin (%)", group: "rate", hint: "% of base direct cost",
-        max: 60, step: 0.1,
-        amt: (s, r) => r.profitAmt, pct: s => s.marginPct,
-        setAmt: (s, r, v) => {
-          if (s.mode === "budget") {
-            // budget B is fixed: P = B*p/(1+c+p)  =>  p = P*(1+c) / (B - P)
-            const c = s.contingencyPct / 100;
-            if (s.budget - v > 0) s.marginPct = clamp(v * (1 + c) / (s.budget - v) * 100, 0, 500);
-          } else if (r.base > 0) s.marginPct = clamp(v / r.base * 100, 0, 500);
-        },
-        setPct: (s, r, v) => { s.marginPct = clamp(v, 0, 500); }
-      },
-      {
-        key: "gstPct", label: "GST Rate (%)", group: "rate", hint: "% of pre-tax quote",
-        max: 28, step: 0.5,
-        amt: (s, r) => r.gstAmt, pct: s => s.gstPct,
-        setAmt: (s, r, v) => { if (r.preTax > 0) s.gstPct = clamp(v / r.preTax * 100, 0, 100); },
-        setPct: (s, r, v) => { s.gstPct = clamp(v, 0, 100); }
-      },
-      {
-        key: "feePct", label: "Payment Link Fee (%)", group: "rate", hint: "% of subtotal, GST is added on this fee",
-        max: 10, step: 0.01,
-        amt: (s, r) => r.feeAmt, pct: s => s.feePct,
-        setAmt: (s, r, v) => { if (r.subtotal > 0) s.feePct = clamp(v / r.subtotal * 100, 0, 50); },
-        setPct: (s, r, v) => { s.feePct = clamp(v, 0, 50); }
+      const remaining = Math.max(0, 1 - v - pinnedSum);
+      if (free.length) {
+        const freeSum = free.reduce((a, k) => a + s.shares[k], 0);
+        free.forEach(k => {
+          s.shares[k] = freeSum > 0 ? remaining * s.shares[k] / freeSum : remaining / free.length;
+        });
       }
-    ];
-    const ROW_BY_KEY = Object.fromEntries(ROWS.map(r => [r.key, r]));
+      return { capped };
+    }
 
-    function rowHTML(row) {
-      const k = row.key;
+    /* ================= Build the item rows ================= */
+    function itemHTML(it) {
+      const k = it.key;
       return `
         <div class="param">
-          <div class="pname">${row.label}<small>${row.hint}</small></div>
+          <div class="pname">${it.label}<button type="button" class="chip" data-chip="${k}">Auto</button></div>
           <div class="pfields">
             <label class="field"><span class="pre">₹</span>
-              <input type="number" inputmode="decimal" min="0" step="any" data-key="${k}" data-kind="amt" aria-label="${row.label} amount in rupees" /></label>
+              <input type="number" inputmode="decimal" min="0" step="any" data-item="${k}" data-kind="amt" aria-label="${it.label} amount in rupees" /></label>
             <label class="field">
-              <input type="number" inputmode="decimal" min="0" step="any" data-key="${k}" data-kind="pct" aria-label="${row.label} percent" /><span class="suf">%</span></label>
+              <input type="number" inputmode="decimal" min="0" step="any" data-item="${k}" data-kind="pct" aria-label="${it.label} percent of the budget split" /><span class="suf">%</span></label>
           </div>
-          <input type="range" min="0" max="${row.max}" step="${row.step}" data-key="${k}" data-kind="slider" aria-label="${row.label} slider" />
+          <input type="range" min="0" max="100" step="0.1" data-item="${k}" data-kind="slider" aria-label="${it.label} slider" />
         </div>`;
     }
-
-    // Contingency and Profit sit in the first list, next to the direct expenses.
-    const FIRST_LIST_KEYS = ["materials", "stationery", "labour", "contingencyPct", "marginPct"];
-    document.getElementById("directParams").innerHTML = ROWS.filter(r => FIRST_LIST_KEYS.includes(r.key)).map(rowHTML).join("");
-    document.getElementById("rateParams").innerHTML = ROWS.filter(r => !FIRST_LIST_KEYS.includes(r.key)).map(rowHTML).join("");
-    ROWS.forEach(row => {
-      const q = kind => document.querySelector(`[data-key="${row.key}"][data-kind="${kind}"]`);
-      row.refs = { amt: q("amt"), pct: q("pct"), slider: q("slider") };
+    document.getElementById("itemParams").innerHTML = ITEMS.map(itemHTML).join("");
+    ITEMS.forEach(it => {
+      const q = kind => document.querySelector(`[data-item="${it.key}"][data-kind="${kind}"]`);
+      it.refs = { amt: q("amt"), pct: q("pct"), slider: q("slider"), chip: document.querySelector(`[data-chip="${it.key}"]`) };
     });
 
     /* ================= Chart ================= */
     const SLICES = [
-      { name: "Materials",         color: "#8ab4f8", val: (s, r) => s.materials },
-      { name: "Stationery & Logistics", color: "#a3aae6", val: (s, r) => s.stationery },
-      { name: "Labour",            color: "#4ade80", val: (s, r) => s.labour },
-      { name: "Contingency",       color: "#f5f5f5", val: (s, r) => r.contingencyAmt, rate: s => round2(s.contingencyPct) },
-      { name: "Profit",            color: "#d8d3b8", val: (s, r) => r.profitAmt,      rate: s => round2(s.marginPct) },
-      { name: "GST",               color: "#67e8f9", val: (s, r) => r.gstAmt,         rate: s => round2(s.gstPct) },
-      { name: "Payment Link Fee",  color: "#fde68a", val: (s, r) => r.feeAmt,         rate: s => round2(s.feePct) },
-      { name: "GST on Link Fee",   color: "#fdba74", val: (s, r) => r.feeGstAmt,      rate: s => round2(s.gstPct) }
+      ...ITEMS.map(it => ({ name: it.label, color: it.color, val: r => r.amounts[it.key] })),
+      { name: "GST",                color: "#67e8f9", val: r => r.gstAmt },
+      { name: "Payment Link Fee",   color: "#fde68a", val: r => r.feeAmt },
+      { name: "GST on Link Fee",    color: "#fdba74", val: r => r.feeGstAmt }
     ];
 
     document.getElementById("legend").innerHTML =
@@ -479,6 +436,13 @@
     });
 
     /* ================= Render ================= */
+    const $ = id => document.getElementById(id);
+    const budgetInput = $("budgetInput"), budgetSlider = $("budgetSlider");
+    const taxFields = {
+      gstPct: { pct: $("gstPctField"), slider: $("gstSlider") },
+      feePct: { pct: $("feePctField"), slider: $("feeSlider") }
+    };
+
     function setField(el, val, force) {
       if (!force && document.activeElement === el) return; // don't fight the user while typing
       el.value = val;
@@ -490,59 +454,86 @@
       slider.style.setProperty("--fill", f + "%");
     }
 
-    const budgetInput = document.getElementById("budgetInput");
-    const budgetSlider = document.getElementById("budgetSlider");
-
     function render(force = false) {
-      applyBudget(state);
       const s = state, r = calc(s);
-      const bm = s.mode === "budget";
 
-      // Budget card: editable in budget mode, otherwise it just shows the current pre-tax quote.
-      const shownBudget = bm ? s.budget : r.preTax;
-      setField(budgetInput, round2(shownBudget), force);
-      budgetSlider.value = shownBudget;
+      // ----- Budget card -----
+      $("budgetHeading").textContent = `Total Budget (₹, ${s.includesTax ? "including" : "excluding"} GST & payment link)`;
+      $("budgetNote").textContent = s.includesTax
+        ? `GST, the payment link fee and the GST on that fee are taken out of this budget first. The remaining ${fmt2(r.pool)} is split between the five items.`
+        : "GST, the payment link fee and the GST on that fee are added on top of this budget. The whole budget is split between the five items.";
+      $("chkIncludes").checked = s.includesTax;
+      setField(budgetInput, round2(s.budget), force);
+      budgetSlider.value = s.budget;
       setFill(budgetSlider);
-      budgetInput.disabled = budgetSlider.disabled = !bm;
-      document.getElementById("budgetParam").classList.toggle("locked", !bm);
-      document.getElementById("budgetNote").textContent = bm
-        ? "Type a budget to scale Materials, Stationery and Labour together. Move any one expense on its own and the budget updates."
-        : "Calculated from the expenses below. Switch to “Start from budget” to type a budget instead.";
-      document.querySelectorAll(".seg button").forEach(b => b.classList.toggle("active", b.dataset.mode === s.mode));
+      budgetInput.disabled = budgetSlider.disabled = s.budgetLocked;
+      $("budgetParam").classList.toggle("locked", s.budgetLocked);
+      $("btnBudgetLock").textContent = s.budgetLocked ? "Unlock budget" : "Lock budget";
 
-      document.getElementById("finalBig").textContent = fmt2(r.finalQuote);
-      document.getElementById("feeAmt").textContent = fmt2(r.feeAmt);
-      document.getElementById("feeGstLabel").textContent = `GST on fee (${round2(s.gstPct)}%)`;
-      document.getElementById("feeGstAmt").textContent = fmt2(r.feeGstAmt);
-      document.getElementById("rBase").textContent = fmt2(r.base);
-      document.getElementById("rContLabel").textContent = `Contingency (${round2(s.contingencyPct)}% of base)`;
-      document.getElementById("rCont").textContent = fmt2(r.contingencyAmt);
-      document.getElementById("rProfitLabel").textContent = `Profit (${round2(s.marginPct)}% of base)`;
-      document.getElementById("rProfit").textContent = fmt2(r.profitAmt);
-      document.getElementById("rPreTax").textContent = fmt2(r.preTax);
-      document.getElementById("rGstLabel").textContent = `GST (${round2(s.gstPct)}%)`;
-      document.getElementById("rGst").textContent = fmt2(r.gstAmt);
-      document.getElementById("rSubtotal").textContent = fmt2(r.subtotal);
-      document.getElementById("rFeeLabel").textContent = `Payment Link Fee (${round2(s.feePct)}% of subtotal)`;
-      document.getElementById("rFee").textContent = fmt2(r.feeAmt);
-      document.getElementById("rFeeGstLabel").textContent = `GST on Payment Link (${round2(s.gstPct)}% of the fee)`;
-      document.getElementById("rFeeGst").textContent = fmt2(r.feeGstAmt);
+      // ----- Summary rows -----
+      $("finalBig").textContent = fmt2(r.finalQuote);
+      $("feeLabel").textContent = `Payment Link Fee (${round2(s.feePct)}%)`;
+      $("feeAmt").textContent = fmt2(r.feeAmt);
+      $("feeGstLabel").textContent = `GST on fee (${round2(s.gstPct)}%)`;
+      $("feeGstAmt").textContent = fmt2(r.feeGstAmt);
+      $("rPool").textContent = fmt2(r.pool);
+      $("rGstLabel").textContent = `GST (${round2(s.gstPct)}%)`;
+      $("rGst").textContent = fmt2(r.gstAmt);
+      $("rSubtotal").textContent = fmt2(r.subtotal);
+      $("rFeeLabel").textContent = `Payment Link Fee (${round2(s.feePct)}% of subtotal)`;
+      $("rFee").textContent = fmt2(r.feeAmt);
+      $("rFeeGstLabel").textContent = `GST on Payment Link (${round2(s.gstPct)}% of the fee)`;
+      $("rFeeGst").textContent = fmt2(r.feeGstAmt);
+      $("rFinal").textContent = fmt2(r.finalQuote);
 
-      ROWS.forEach(row => {
-        setField(row.refs.amt, round2(row.amt(s, r)), force);
-        setField(row.refs.pct, round2(row.pct(s, r)), force);
-        row.refs.slider.value = s[row.key];
-        setFill(row.refs.slider);
+      // ----- Item rows -----
+      let shareTotal = 0;
+      ITEMS.forEach(it => {
+        const share = s.shares[it.key];
+        shareTotal += share;
+        setField(it.refs.amt, round2(r.amounts[it.key]), force);
+        setField(it.refs.pct, round2(share * 100), force);
+        it.refs.slider.value = share * 100;
+        setFill(it.refs.slider);
+        const pinned = !!s.pinned[it.key];
+        it.refs.chip.textContent = pinned ? "Fixed" : "Auto";
+        it.refs.chip.classList.toggle("fixed", pinned);
+        it.refs.chip.title = pinned ? "Fixed: keeps its value. Click to release." : "Auto: adjusts when you change another item. Click to fix it.";
       });
+      $("splitTotal").textContent = `Total ${(shareTotal * 100).toFixed(2)}%`;
 
-      const values = SLICES.map(sl => sl.val(s, r));
+      // ----- Tax rows (locked by default) -----
+      Object.entries(taxFields).forEach(([key, f]) => {
+        setField(f.pct, round2(s[key]), force);
+        f.slider.value = s[key];
+        setFill(f.slider);
+        f.pct.disabled = f.slider.disabled = s.taxLocked;
+      });
+      $("gstAmtField").value = round2(r.gstAmt);
+      $("feeAmtField").value = round2(r.feeAmt);
+      $("feeGstAmtField").value = round2(r.feeGstAmt);
+      $("feeGstPctField").value = round2(s.gstPct);
+      document.querySelectorAll("#taxParams .param").forEach(p => p.classList.toggle("locked", s.taxLocked));
+      $("btnTaxLock").textContent = s.taxLocked ? "Unlock rates" : "Lock rates";
+      $("taxNote").textContent = s.taxLocked
+        ? "These are locked. GST, the payment link fee and the GST on that fee are worked out from the budget and these rates. Unlock to change the rates."
+        : "Unlocked: you can change the GST and payment link rates. The amounts are always calculated from the budget.";
+
+      // ----- Table -----
+      const rows = [];
+      ITEMS.forEach(it => {
+        rows.push(`<tr><td><i style="background:${it.color}"></i>${it.label}</td><td>${fmt2(r.amounts[it.key])}</td><td>${round2(s.shares[it.key] * 100)}%</td></tr>`);
+      });
+      rows.push(`<tr class="subrow"><td>Amount split between the 5 items</td><td>${fmt2(r.pool)}</td><td>100%</td></tr>`);
+      rows.push(`<tr><td><i style="background:#67e8f9"></i>GST</td><td>${fmt2(r.gstAmt)}</td><td>${round2(s.gstPct)}%</td></tr>`);
+      rows.push(`<tr><td><i style="background:#fde68a"></i>Payment Link Fee</td><td>${fmt2(r.feeAmt)}</td><td>${round2(s.feePct)}%</td></tr>`);
+      rows.push(`<tr><td><i style="background:#fdba74"></i>GST on Payment Link</td><td>${fmt2(r.feeGstAmt)}</td><td>${round2(s.gstPct)}%</td></tr>`);
+      $("breakdownRows").innerHTML = rows.join("");
+      $("tFinal").textContent = fmt2(r.finalQuote);
+
+      // ----- Chart -----
+      const values = SLICES.map(sl => sl.val(r));
       const total = values.reduce((a, b) => a + b, 0);
-      document.getElementById("breakdownRows").innerHTML = SLICES.map((sl, i) => {
-        const rate = sl.rate ? sl.rate(s) + "%" : "–";
-        return `<tr><td><i style="background:${sl.color}"></i>${sl.name}</td><td>${fmt2(values[i])}</td><td>${rate}</td></tr>`;
-      }).join("");
-      document.getElementById("tAmt").textContent = fmt2(total);
-
       const ds = chart.data.datasets[0];
       if (total > 0) {
         ds.data = values;
@@ -558,37 +549,53 @@
 
     /* ================= Events ================= */
     document.addEventListener("input", e => {
-      const t = e.target;
-      if (t.dataset && t.dataset.budget) {
-        if (state.mode !== "budget" || t.value === "") return;
-        const b = Number(t.value);
-        if (!isFinite(b)) return;
-        state.budget = Math.max(0, b);
-        render();
-        return;
-      }
-      const row = ROW_BY_KEY[t.dataset && t.dataset.key];
-      if (!row || t.value === "") return;
+      const t = e.target, d = t.dataset || {};
+      if (t.value === "") return;
       const v = Number(t.value);
       if (!isFinite(v)) return;
-      const r = calc(state);
-      const kind = t.dataset.kind;
-      if (kind === "slider") state[row.key] = v;
-      else if (kind === "amt") row.setAmt(state, r, Math.max(0, v));
-      else row.setPct(state, r, Math.max(0, v));
-      if (row.group === "direct") syncBudgetFromExpenses(state);
-      render();
+
+      if (d.budget) {                                   // budget field or slider
+        if (state.budgetLocked) return;
+        state.budget = Math.max(0, v);
+        render();
+      } else if (d.tax) {                               // GST / payment link rate (only when unlocked)
+        if (state.taxLocked) return;
+        state[d.tax] = clamp(v, 0, d.tax === "gstPct" ? 100 : 50);
+        render();
+      } else if (d.item) {                              // one of the five items
+        const r = calc(state);
+        let share;
+        if (d.kind === "amt") {
+          if (r.pool <= 0) return;
+          share = Math.max(0, v) / r.pool;
+        } else {
+          share = Math.max(0, v) / 100;
+        }
+        const res = setShare(state, d.item, share);
+        if (res.capped) toast("The other items are Fixed, so there is nothing left to rebalance. Click Fixed on one of them to release it.");
+        render();
+      }
     });
-    // Tidy up formatting once the user leaves a field.
+
+    // Tidy up the formatting once the user leaves a field.
     document.addEventListener("change", e => {
-      if (e.target.dataset && (e.target.dataset.key || e.target.dataset.budget)) render(true);
+      const d = e.target.dataset || {};
+      if (d.item || d.budget || d.tax) render(true);
     });
-    document.querySelectorAll(".seg button").forEach(b =>
-      b.addEventListener("click", () => setMode(b.dataset.mode)));
-    document.getElementById("btnReset").addEventListener("click", () => {
-      Object.assign(state, DEFAULTS, { mode: "expenses", budget: 0, ratio: { ...DEFAULT_RATIO } });
-      render(true);
+
+    document.addEventListener("click", e => {
+      const chip = e.target.closest("[data-chip]");
+      if (chip) {                                       // toggle Fixed / Auto
+        const k = chip.dataset.chip;
+        state.pinned[k] = !state.pinned[k];
+        render(true);
+      }
     });
+
+    $("chkIncludes").addEventListener("change", e => { state.includesTax = e.target.checked; render(true); });
+    $("btnBudgetLock").addEventListener("click", () => { state.budgetLocked = !state.budgetLocked; render(true); });
+    $("btnTaxLock").addEventListener("click", () => { state.taxLocked = !state.taxLocked; render(true); });
+    $("btnReset").addEventListener("click", () => { state = freshState(); render(true); });
 
     /* ================= Downloads ================= */
     const stamp = () => new Date().toISOString().slice(0, 10);
@@ -596,7 +603,7 @@
 
     let toastTimer;
     function toast(msg, ms = 4500) {
-      const el = document.getElementById("toast");
+      const el = $("toast");
       el.textContent = msg;
       el.classList.add("show");
       clearTimeout(toastTimer);
@@ -623,18 +630,18 @@
     }
 
     async function renderReportCanvas() {
-      document.getElementById("repDate").textContent = niceDate();
+      $("repDate").textContent = niceDate();
       chart.update("none"); // make sure the doughnut is fully drawn before capture
-      return html2canvas(document.getElementById("report"), { backgroundColor: "#0e0e10", scale: 2, useCORS: true });
+      return html2canvas($("report"), { backgroundColor: "#0e0e10", scale: 2, useCORS: true });
     }
 
-    document.getElementById("btnPng").addEventListener("click", e => withBusy(e.currentTarget, async () => {
+    $("btnPng").addEventListener("click", e => withBusy(e.currentTarget, async () => {
       const canvas = await renderReportCanvas();
       const blob = await new Promise(res => canvas.toBlob(res, "image/png"));
       saveBlob(blob, `party-quote-${stamp()}.png`);
     }));
 
-    document.getElementById("btnPdf").addEventListener("click", e => withBusy(e.currentTarget, async () => {
+    $("btnPdf").addEventListener("click", e => withBusy(e.currentTarget, async () => {
       const canvas = await renderReportCanvas();
       const { jsPDF } = window.jspdf;
       const pdf = new jsPDF({ orientation: "p", unit: "pt", format: "a4" });
@@ -653,46 +660,45 @@
     /* Google Sheet: a browser page can't create a Sheet without Google sign-in/API access,
        so we copy the quote (with live formulas) to the clipboard and open a blank Sheet. */
     function sheetRows() {
-      const s = state, r = calc(s);
+      const s = state;
+      const pct = x => (Math.round(x * 100 * 10000) / 10000) + "%";
       return [
-        ["Corporate Party Order Quote"],                                        // 1
-        ["Generated", new Date().toLocaleString("en-IN")],                      // 2
-        [],                                                                     // 3
-        ["Inputs", "Value"],                                                    // 4
-        ["Materials (INR)", round2(s.materials)],                               // 5
-        ["Stationery & Logistics (INR)", round2(s.stationery)],                 // 6
-        ["Labour & Crew (INR)", round2(s.labour)],                              // 7
-        ["Contingency Buffer (% of base cost)", s.contingencyPct + "%"],        // 8
-        ["Profit (% of base cost)", s.marginPct + "%"],                         // 9
-        ["GST Rate (%)", s.gstPct + "%"],                                       // 10
-        ["Payment Link Fee (% of subtotal)", s.feePct + "%"],                   // 11
-        [],                                                                     // 12
-        ["Calculation", "Amount (INR)"],                                        // 13
-        ["Base Direct Costs", "=SUM(B5:B7)"],                                   // 14
-        ["Contingency", "=B14*B8"],                                             // 15
-        ["Cost + Contingency", "=B14+B15"],                                     // 16
-        ["Pre-Tax Quote", "=B16+B18"],                                          // 17
-        ["Profit", "=B14*B9"],                                                  // 18
-        ["GST", "=B17*B10"],                                                    // 19
-        ["Subtotal before Link Fee", "=B17+B19"],                               // 20
-        ["Payment Link Fee", "=B20*B11"],                                       // 21
-        ["GST on Payment Link", "=B21*B10"],                                    // 22
-        ["Final Quote", "=B20+B21+B22"],                                        // 23
-        [],                                                                     // 24
-        ["Breakdown", "Amount (INR)"],                                          // 25
-        ["Materials", "=B5"],                                                   // 26
-        ["Stationery & Logistics", "=B6"],                                      // 27
-        ["Labour", "=B7"],                                                      // 28
-        ["Contingency", "=B15"],                                                // 29
-        ["Profit", "=B18"],                                                     // 30
-        ["GST", "=B19"],                                                        // 31
-        ["Payment Link Fee", "=B21"],                                           // 32
-        ["GST on Payment Link", "=B22"],                                        // 33
-        ["Total", "=B23"]                                                       // 34
+        ["Corporate Party Order Quote"],                                                    // 1
+        ["Generated", new Date().toLocaleString("en-IN")],                                  // 2
+        [],                                                                                 // 3
+        ["Inputs", "Value"],                                                                // 4
+        ["Total Budget (INR)", round2(s.budget)],                                           // 5
+        ["Budget includes GST & payment link (1 = yes, 0 = no)", s.includesTax ? 1 : 0],    // 6
+        ["GST Rate (%)", s.gstPct + "%"],                                                   // 7
+        ["Payment Link Fee (% of subtotal)", s.feePct + "%"],                               // 8
+        ["Materials (% of split)", pct(s.shares.materials)],                                // 9
+        ["Stationery & Logistics (% of split)", pct(s.shares.stationery)],                  // 10
+        ["Labour & Crew (% of split)", pct(s.shares.labour)],                               // 11
+        ["Contingency Buffer (% of split)", pct(s.shares.contingency)],                     // 12
+        ["Profit Margin (% of split)", pct(s.shares.profit)],                               // 13
+        [],                                                                                 // 14
+        ["Calculation", "Amount (INR)"],                                                    // 15
+        ["Amount split between the 5 items", "=IF(B6=1,B5/((1+B7)*(1+B8*(1+B7))),B5)"],    // 16
+        ["GST", "=B16*B7"],                                                                 // 17
+        ["Subtotal", "=B16+B17"],                                                           // 18
+        ["Payment Link Fee", "=B18*B8"],                                                    // 19
+        ["GST on Payment Link", "=B19*B7"],                                                 // 20
+        ["Final Quote", "=B18+B19+B20"],                                                    // 21
+        [],                                                                                 // 22
+        ["Breakdown", "Amount (INR)"],                                                      // 23
+        ["Materials", "=B16*B9"],                                                           // 24
+        ["Stationery & Logistics", "=B16*B10"],                                             // 25
+        ["Labour & Crew", "=B16*B11"],                                                      // 26
+        ["Contingency Buffer", "=B16*B12"],                                                 // 27
+        ["Profit Margin", "=B16*B13"],                                                      // 28
+        ["GST", "=B17"],                                                                    // 29
+        ["Payment Link Fee", "=B19"],                                                       // 30
+        ["GST on Payment Link", "=B20"],                                                    // 31
+        ["Total", "=SUM(B24:B31)"]                                                          // 32
       ];
     }
 
-    document.getElementById("btnSheet").addEventListener("click", e => withBusy(e.currentTarget, async () => {
+    $("btnSheet").addEventListener("click", e => withBusy(e.currentTarget, async () => {
       const rows = sheetRows();
       const tsv = rows.map(r => r.join("\t")).join("\n");
       const csv = rows.map(r => r.map(c => {
@@ -713,7 +719,7 @@
     }));
 
     /* ================= Go ================= */
-    document.getElementById("repDate").textContent = niceDate();
+    $("repDate").textContent = niceDate();
     render(true);
   </script>
 </body>
