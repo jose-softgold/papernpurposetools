@@ -96,8 +96,17 @@
 
     /* ---------- Parameters ---------- */
     .params { background: var(--panel); border-radius: 28px; padding: 24px 26px 18px; }
-    .phead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .phead { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 8px; }
     .phead h2 { font-size: 20px; font-weight: 500; margin: 0; }
+    .phactions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .seg { display: inline-flex; border: 1px solid #4a4a50; border-radius: 999px; padding: 3px; }
+    .seg button { border: 0; padding: 7px 14px; }
+    .seg button.active { background: #fff; color: #111; }
+    .seg button.active:hover { background: #fff; }
+    .budget-note { color: var(--muted); font-size: 12px; margin: -4px 0 12px; }
+    .param.locked { opacity: .5; }
+    .param.locked input { cursor: not-allowed; }
+    .budget-group .param { max-width: 420px; }
     .group { margin-top: 16px; }
     .group h3 { font-size: 14px; font-weight: 600; margin: 0 0 12px; }
     .pgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 6px 36px; }
@@ -201,7 +210,25 @@
     <section class="params">
       <div class="phead">
         <h2>Quote Parameters</h2>
-        <button id="btnReset">Reset Defaults</button>
+        <div class="phactions">
+          <div class="seg" role="group" aria-label="Calculation mode">
+            <button type="button" data-mode="expenses" class="active">Start from expenses</button>
+            <button type="button" data-mode="budget">Start from budget</button>
+          </div>
+          <button id="btnReset">Reset Defaults</button>
+        </div>
+      </div>
+
+      <div class="group budget-group">
+        <h3>Total Budget (₹, before GST &amp; payment link fee)</h3>
+        <div class="budget-note" id="budgetNote"></div>
+        <div class="param" id="budgetParam">
+          <div class="pfields">
+            <label class="field"><span class="pre">₹</span>
+              <input type="number" inputmode="decimal" min="0" step="any" id="budgetInput" data-budget="input" aria-label="Total budget in rupees" /></label>
+          </div>
+          <input type="range" min="0" max="500000" step="1000" id="budgetSlider" data-budget="slider" aria-label="Total budget slider" />
+        </div>
       </div>
 
       <div class="group">
@@ -229,12 +256,42 @@
       gstPct: 18,
       feePct: 2.36
     };
-    const state = { ...DEFAULTS };
+    const DIRECT_KEYS = ["materials", "stationery", "labour"];
+    const DEFAULT_RATIO = { materials: 12 / 34, stationery: 12 / 34, labour: 10 / 34 };
+    const state = {
+      ...DEFAULTS,
+      mode: "expenses",          // "expenses": sliders drive the quote | "budget": the budget drives the expenses
+      budget: 0,                 // pre-tax quote the user wants to hit (before GST and payment link fee)
+      ratio: { ...DEFAULT_RATIO } // how the direct total is split between the three components
+    };
 
     const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
     const round2 = n => Math.round(n * 100) / 100;
     const fmt0 = n => "₹" + Math.round(n).toLocaleString("en-IN");
     const fmt2 = n => "₹" + n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    /* Budget mode works backwards through the quote chain:
+         preTax = base * (1 + contingency%) / (1 - margin%)
+       so  base = budget * (1 - margin%) / (1 + contingency%),
+       then the base is split between Materials, Stationery and Labour using `ratio`. */
+    function applyBudget(s) {
+      if (s.mode !== "budget") return;
+      const base = s.budget * Math.max(0.01, 1 - s.marginPct / 100) / (1 + s.contingencyPct / 100);
+      DIRECT_KEYS.forEach(k => { s[k] = base * s.ratio[k]; });
+    }
+
+    function setMode(mode) {
+      if (mode === state.mode) return;
+      if (mode === "budget") {
+        const r = calc(state);
+        state.budget = r.preTax; // start from the current quote so nothing jumps
+        state.ratio = r.base > 0
+          ? Object.fromEntries(DIRECT_KEYS.map(k => [k, state[k] / r.base]))
+          : { ...DEFAULT_RATIO };
+      }
+      state.mode = mode;
+      render(true);
+    }
 
     function calc(s) {
       const base = s.materials + s.stationery + s.labour;
@@ -279,14 +336,23 @@
         key: "contingencyPct", label: "Contingency Buffer (%)", group: "rate", hint: "% of base direct cost",
         max: 25, step: 0.5,
         amt: (s, r) => r.contingencyAmt, pct: s => s.contingencyPct,
-        setAmt: (s, r, v) => { if (r.base > 0) s.contingencyPct = clamp(v / r.base * 100, 0, 100); },
+        setAmt: (s, r, v) => {
+          if (s.mode === "budget") {
+            // budget is fixed, so base = budget*(1-margin) - contingency
+            const k = s.budget * (1 - s.marginPct / 100);
+            if (k - v > 0) s.contingencyPct = clamp(v / (k - v) * 100, 0, 100);
+          } else if (r.base > 0) s.contingencyPct = clamp(v / r.base * 100, 0, 100);
+        },
         setPct: (s, r, v) => { s.contingencyPct = clamp(v, 0, 100); }
       },
       {
         key: "marginPct", label: "Profit Margin (%)", group: "rate", hint: "% of pre-tax quote",
         max: 60, step: 0.1,
         amt: (s, r) => r.profitAmt, pct: s => s.marginPct,
-        setAmt: (s, r, v) => { if (r.costWithBuffer > 0) s.marginPct = clamp(v / (r.costWithBuffer + v) * 100, 0, 95); },
+        setAmt: (s, r, v) => {
+          if (s.mode === "budget") { if (s.budget > 0) s.marginPct = clamp(v / s.budget * 100, 0, 95); }
+          else if (r.costWithBuffer > 0) s.marginPct = clamp(v / (r.costWithBuffer + v) * 100, 0, 95);
+        },
         setPct: (s, r, v) => { s.marginPct = clamp(v, 0, 95); }
       },
       {
@@ -396,8 +462,29 @@
       slider.style.setProperty("--fill", f + "%");
     }
 
+    const budgetInput = document.getElementById("budgetInput");
+    const budgetSlider = document.getElementById("budgetSlider");
+
     function render(force = false) {
+      applyBudget(state);
       const s = state, r = calc(s);
+      const bm = s.mode === "budget";
+
+      // Budget card: editable in budget mode, otherwise it just shows the current pre-tax quote.
+      const shownBudget = bm ? s.budget : r.preTax;
+      setField(budgetInput, round2(shownBudget), force);
+      budgetSlider.value = shownBudget;
+      setFill(budgetSlider);
+      budgetInput.disabled = budgetSlider.disabled = !bm;
+      document.getElementById("budgetParam").classList.toggle("locked", !bm);
+      document.getElementById("budgetNote").textContent = bm
+        ? "Type a budget (includes contingency and profit). Materials, Stationery and Labour are worked out for you, keeping their current proportions."
+        : "Calculated from the expenses below. Switch to “Start from budget” to type a budget instead.";
+      document.querySelectorAll(".seg button").forEach(b => b.classList.toggle("active", b.dataset.mode === s.mode));
+      ROWS.filter(row => row.group === "direct").forEach(row => {
+        row.refs.amt.disabled = row.refs.pct.disabled = row.refs.slider.disabled = bm;
+        row.refs.amt.closest(".param").classList.toggle("locked", bm);
+      });
 
       document.getElementById("finalBig").textContent = fmt2(r.finalQuote);
       document.getElementById("feeAmt").textContent = fmt2(r.feeAmt);
@@ -441,8 +528,17 @@
     /* ================= Events ================= */
     document.addEventListener("input", e => {
       const t = e.target;
+      if (t.dataset && t.dataset.budget) {
+        if (state.mode !== "budget" || t.value === "") return;
+        const b = Number(t.value);
+        if (!isFinite(b)) return;
+        state.budget = Math.max(0, b);
+        render();
+        return;
+      }
       const row = ROW_BY_KEY[t.dataset && t.dataset.key];
       if (!row || t.value === "") return;
+      if (state.mode === "budget" && row.group === "direct") return; // derived from the budget in this mode
       const v = Number(t.value);
       if (!isFinite(v)) return;
       const r = calc(state);
@@ -454,10 +550,12 @@
     });
     // Tidy up formatting once the user leaves a field.
     document.addEventListener("change", e => {
-      if (e.target.dataset && e.target.dataset.key) render(true);
+      if (e.target.dataset && (e.target.dataset.key || e.target.dataset.budget)) render(true);
     });
+    document.querySelectorAll(".seg button").forEach(b =>
+      b.addEventListener("click", () => setMode(b.dataset.mode)));
     document.getElementById("btnReset").addEventListener("click", () => {
-      Object.assign(state, DEFAULTS);
+      Object.assign(state, DEFAULTS, { mode: "expenses", budget: 0, ratio: { ...DEFAULT_RATIO } });
       render(true);
     });
 
@@ -530,9 +628,9 @@
         ["Generated", new Date().toLocaleString("en-IN")],                      // 2
         [],                                                                     // 3
         ["Inputs", "Value"],                                                    // 4
-        ["Materials (INR)", s.materials],                                       // 5
-        ["Stationery & Decor (INR)", s.stationery],                             // 6
-        ["Labour & Crew (INR)", s.labour],                                      // 7
+        ["Materials (INR)", round2(s.materials)],                               // 5
+        ["Stationery & Decor (INR)", round2(s.stationery)],                     // 6
+        ["Labour & Crew (INR)", round2(s.labour)],                              // 7
         ["Contingency Buffer (%)", s.contingencyPct + "%"],                     // 8
         ["Profit Margin (%)", s.marginPct + "%"],                               // 9
         ["GST Rate (%)", s.gstPct + "%"],                                       // 10
