@@ -112,7 +112,9 @@
     .pgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 6px 36px; }
     .param { margin-bottom: 16px; }
     .pname { font-size: 13px; margin-bottom: 8px; }
-    .pname small { color: var(--muted); margin-left: 8px; font-size: 11px; }
+    .pname { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+    .pname small { color: var(--muted); font-size: 11px; }
+    .tnote { color: var(--muted); font-size: 11px; margin: 10px 2px 0; line-height: 1.5; }
     .pfields { display: flex; gap: 8px; }
     .field {
       display: flex; align-items: center; gap: 4px;
@@ -180,8 +182,9 @@
 
           <div class="rows">
             <div class="row"><span>Base Direct Costs</span><span id="rBase"></span></div>
-            <div class="row"><span>Cost + Contingency</span><span id="rCwb"></span></div>
-            <div class="row"><span>Pre-Tax Quote (incl. Profit)</span><span id="rPreTax"></span></div>
+            <div class="row"><span id="rContLabel">Contingency</span><span id="rCont"></span></div>
+            <div class="row"><span id="rProfitLabel">Profit</span><span id="rProfit"></span></div>
+            <div class="row"><span>Pre-Tax Quote</span><span id="rPreTax"></span></div>
             <div class="row"><span id="rGstLabel">GST</span><span id="rGst"></span></div>
             <div class="row"><span>Subtotal before Link Fee</span><span id="rSubtotal"></span></div>
           </div>
@@ -194,10 +197,11 @@
       </div>
 
       <table>
-        <thead><tr><th>Category</th><th>Amount (₹)</th><th>Share</th></tr></thead>
+        <thead><tr><th>Category</th><th>Amount (₹)</th><th>Rate</th></tr></thead>
         <tbody id="breakdownRows"></tbody>
-        <tfoot><tr><td>Total</td><td id="tAmt"></td><td>100.0%</td></tr></tfoot>
+        <tfoot><tr><td>Total</td><td id="tAmt"></td><td></td></tr></tfoot>
       </table>
+      <div class="tnote">Rate is the percentage you entered: contingency and profit are % of the base direct cost, GST is % of the pre-tax quote, and the payment link fee is % of the final quote.</div>
     </section>
 
     <div class="downloads">
@@ -232,12 +236,12 @@
       </div>
 
       <div class="group">
-        <h3>Direct Expense Components (₹)</h3>
+        <h3>Direct Expenses, Contingency &amp; Profit (₹)</h3>
         <div class="pgrid" id="directParams"></div>
       </div>
 
       <div class="group">
-        <h3>Margins, Taxes &amp; Payment Link Gross-up</h3>
+        <h3>Taxes &amp; Payment Link Gross-up</h3>
         <div class="pgrid" id="rateParams"></div>
       </div>
     </section>
@@ -252,7 +256,7 @@
       stationery: 6000,
       labour: 12000,
       contingencyPct: 5,
-      marginPct: 29.8,
+      marginPct: 30,
       gstPct: 18,
       feePct: 2.36
     };
@@ -270,13 +274,13 @@
     const fmt0 = n => "₹" + Math.round(n).toLocaleString("en-IN");
     const fmt2 = n => "₹" + n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-    /* Budget mode works backwards through the quote chain:
-         preTax = base * (1 + contingency%) / (1 - margin%)
-       so  base = budget * (1 - margin%) / (1 + contingency%),
+    /* Contingency and profit are both a plain % of the base direct cost:
+         preTax = base + base*contingency% + base*profit% = base * (1 + contingency% + profit%)
+       Budget mode works backwards:  base = budget / (1 + contingency% + profit%),
        then the base is split between Materials, Stationery and Labour using `ratio`. */
     function applyBudget(s) {
       if (s.mode !== "budget") return;
-      const base = s.budget * Math.max(0.01, 1 - s.marginPct / 100) / (1 + s.contingencyPct / 100);
+      const base = s.budget / (1 + s.contingencyPct / 100 + s.marginPct / 100);
       DIRECT_KEYS.forEach(k => { s[k] = base * s.ratio[k]; });
     }
 
@@ -297,8 +301,8 @@
       const base = s.materials + s.stationery + s.labour;
       const contingencyAmt = base * s.contingencyPct / 100;
       const costWithBuffer = base + contingencyAmt;
-      const preTax = costWithBuffer / Math.max(0.01, 1 - s.marginPct / 100);
-      const profitAmt = preTax - costWithBuffer;
+      const profitAmt = base * s.marginPct / 100;       // profit is a % of the base direct cost
+      const preTax = base + contingencyAmt + profitAmt;
       const gstAmt = preTax * s.gstPct / 100;
       const subtotal = preTax + gstAmt;
       // Payment link fee is a gross-up: the fee is a % of the amount the customer pays.
@@ -311,12 +315,12 @@
        Every row has a ₹ field, a % field and a slider. Editing any of them
        updates the underlying value, and the other two follow. */
     /* The % next to a direct expense is its share of the FINAL quote (same as the table).
-       final = M * base, where M = (1+contingency)(1+GST) / ((1-margin)(1-fee)) does not depend on the expenses.
+       final = M * base, where M = (1+contingency+profit)(1+GST) / (1-fee) does not depend on the expenses.
        With share p, expense x and other expenses O:  x = p*M*O / (1 - p*M)  */
     function setFinalShare(s, key, pct) {
       const c = s.contingencyPct / 100, g = s.gstPct / 100;
-      const m = s.marginPct / 100, f = s.feePct / 100;
-      const M = (1 + c) * (1 + g) / (Math.max(0.01, 1 - m) * Math.max(0.01, 1 - f));
+      const p = s.marginPct / 100, f = s.feePct / 100;
+      const M = (1 + c + p) * (1 + g) / Math.max(0.01, 1 - f);
       const others = DIRECT_KEYS.filter(k => k !== key).reduce((a, k) => a + s[k], 0);
       const q = Math.min(clamp(pct, 0, 100) / 100 * M, 0.99); // keep p*M below 1
       s[key] = q * others / (1 - q);
@@ -353,22 +357,25 @@
         amt: (s, r) => r.contingencyAmt, pct: s => s.contingencyPct,
         setAmt: (s, r, v) => {
           if (s.mode === "budget") {
-            // budget is fixed, so base = budget*(1-margin) - contingency
-            const k = s.budget * (1 - s.marginPct / 100);
-            if (k - v > 0) s.contingencyPct = clamp(v / (k - v) * 100, 0, 100);
+            // budget B is fixed: C = B*c/(1+c+p)  =>  c = C*(1+p) / (B - C)
+            const p = s.marginPct / 100;
+            if (s.budget - v > 0) s.contingencyPct = clamp(v * (1 + p) / (s.budget - v) * 100, 0, 100);
           } else if (r.base > 0) s.contingencyPct = clamp(v / r.base * 100, 0, 100);
         },
         setPct: (s, r, v) => { s.contingencyPct = clamp(v, 0, 100); }
       },
       {
-        key: "marginPct", label: "Profit Margin (%)", group: "rate", hint: "% of pre-tax quote",
+        key: "marginPct", label: "Profit Margin (%)", group: "rate", hint: "% of base direct cost",
         max: 60, step: 0.1,
         amt: (s, r) => r.profitAmt, pct: s => s.marginPct,
         setAmt: (s, r, v) => {
-          if (s.mode === "budget") { if (s.budget > 0) s.marginPct = clamp(v / s.budget * 100, 0, 95); }
-          else if (r.costWithBuffer > 0) s.marginPct = clamp(v / (r.costWithBuffer + v) * 100, 0, 95);
+          if (s.mode === "budget") {
+            // budget B is fixed: P = B*p/(1+c+p)  =>  p = P*(1+c) / (B - P)
+            const c = s.contingencyPct / 100;
+            if (s.budget - v > 0) s.marginPct = clamp(v * (1 + c) / (s.budget - v) * 100, 0, 500);
+          } else if (r.base > 0) s.marginPct = clamp(v / r.base * 100, 0, 500);
         },
-        setPct: (s, r, v) => { s.marginPct = clamp(v, 0, 95); }
+        setPct: (s, r, v) => { s.marginPct = clamp(v, 0, 500); }
       },
       {
         key: "gstPct", label: "GST Rate (%)", group: "rate", hint: "% of pre-tax quote",
@@ -402,8 +409,10 @@
         </div>`;
     }
 
-    document.getElementById("directParams").innerHTML = ROWS.filter(r => r.group === "direct").map(rowHTML).join("");
-    document.getElementById("rateParams").innerHTML = ROWS.filter(r => r.group === "rate").map(rowHTML).join("");
+    // Contingency and Profit sit in the first list, next to the direct expenses.
+    const FIRST_LIST_KEYS = ["materials", "stationery", "labour", "contingencyPct", "marginPct"];
+    document.getElementById("directParams").innerHTML = ROWS.filter(r => FIRST_LIST_KEYS.includes(r.key)).map(rowHTML).join("");
+    document.getElementById("rateParams").innerHTML = ROWS.filter(r => !FIRST_LIST_KEYS.includes(r.key)).map(rowHTML).join("");
     ROWS.forEach(row => {
       const q = kind => document.querySelector(`[data-key="${row.key}"][data-kind="${kind}"]`);
       row.refs = { amt: q("amt"), pct: q("pct"), slider: q("slider") };
@@ -414,10 +423,10 @@
       { name: "Materials",         color: "#8ab4f8", val: (s, r) => s.materials },
       { name: "Stationery & Logistics", color: "#a3aae6", val: (s, r) => s.stationery },
       { name: "Labour",            color: "#4ade80", val: (s, r) => s.labour },
-      { name: "Contingency",       color: "#f5f5f5", val: (s, r) => r.contingencyAmt },
-      { name: "Profit",            color: "#d8d3b8", val: (s, r) => r.profitAmt },
-      { name: "GST",               color: "#67e8f9", val: (s, r) => r.gstAmt },
-      { name: "Payment Link Fee",  color: "#fde68a", val: (s, r) => r.feeAmt }
+      { name: "Contingency",       color: "#f5f5f5", val: (s, r) => r.contingencyAmt, rate: s => round2(s.contingencyPct) },
+      { name: "Profit",            color: "#d8d3b8", val: (s, r) => r.profitAmt,      rate: s => round2(s.marginPct) },
+      { name: "GST",               color: "#67e8f9", val: (s, r) => r.gstAmt,         rate: s => round2(s.gstPct) },
+      { name: "Payment Link Fee",  color: "#fde68a", val: (s, r) => r.feeAmt,         rate: s => round2(s.feePct) }
     ];
 
     document.getElementById("legend").innerHTML =
@@ -502,7 +511,10 @@
       document.getElementById("feeShare").textContent =
         (r.finalQuote > 0 ? r.feeAmt / r.finalQuote * 100 : 0).toFixed(2) + "%";
       document.getElementById("rBase").textContent = fmt2(r.base);
-      document.getElementById("rCwb").textContent = fmt2(r.costWithBuffer);
+      document.getElementById("rContLabel").textContent = `Contingency (${round2(s.contingencyPct)}% of base)`;
+      document.getElementById("rCont").textContent = fmt2(r.contingencyAmt);
+      document.getElementById("rProfitLabel").textContent = `Profit (${round2(s.marginPct)}% of base)`;
+      document.getElementById("rProfit").textContent = fmt2(r.profitAmt);
       document.getElementById("rPreTax").textContent = fmt2(r.preTax);
       document.getElementById("rGstLabel").textContent = `GST (${round2(s.gstPct)}%)`;
       document.getElementById("rGst").textContent = fmt2(r.gstAmt);
@@ -518,8 +530,8 @@
       const values = SLICES.map(sl => sl.val(s, r));
       const total = values.reduce((a, b) => a + b, 0);
       document.getElementById("breakdownRows").innerHTML = SLICES.map((sl, i) => {
-        const share = total > 0 ? values[i] / total * 100 : 0;
-        return `<tr><td><i style="background:${sl.color}"></i>${sl.name}</td><td>${fmt2(values[i])}</td><td>${share.toFixed(1)}%</td></tr>`;
+        const rate = sl.rate ? sl.rate(s) + "%" : "–";
+        return `<tr><td><i style="background:${sl.color}"></i>${sl.name}</td><td>${fmt2(values[i])}</td><td>${rate}</td></tr>`;
       }).join("");
       document.getElementById("tAmt").textContent = fmt2(total);
 
@@ -642,8 +654,8 @@
         ["Materials (INR)", round2(s.materials)],                               // 5
         ["Stationery & Logistics (INR)", round2(s.stationery)],                 // 6
         ["Labour & Crew (INR)", round2(s.labour)],                              // 7
-        ["Contingency Buffer (%)", s.contingencyPct + "%"],                     // 8
-        ["Profit Margin (%)", s.marginPct + "%"],                               // 9
+        ["Contingency Buffer (% of base cost)", s.contingencyPct + "%"],        // 8
+        ["Profit (% of base cost)", s.marginPct + "%"],                         // 9
         ["GST Rate (%)", s.gstPct + "%"],                                       // 10
         ["Payment Link Fee (%)", s.feePct + "%"],                               // 11
         [],                                                                     // 12
@@ -651,8 +663,8 @@
         ["Base Direct Costs", "=SUM(B5:B7)"],                                   // 14
         ["Contingency", "=B14*B8"],                                             // 15
         ["Cost + Contingency", "=B14+B15"],                                     // 16
-        ["Pre-Tax Quote (incl. Profit)", "=B16/(1-B9)"],                        // 17
-        ["Profit", "=B17-B16"],                                                 // 18
+        ["Pre-Tax Quote (incl. Profit)", "=B16+B18"],                           // 17
+        ["Profit", "=B14*B9"],                                                  // 18
         ["GST", "=B17*B10"],                                                    // 19
         ["Subtotal before Link Fee", "=B17+B19"],                               // 20
         ["Final Quote (Incl. GST & Link Fee)", "=B20/(1-B11)"],                 // 21
