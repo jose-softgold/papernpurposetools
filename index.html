@@ -310,12 +310,16 @@
     /* ================= Editable rows =================
        Every row has a ₹ field, a % field and a slider. Editing any of them
        updates the underlying value, and the other two follow. */
-    function setShare(s, key, pct, r) {
-      // Make `key` represent pct% of the base, keeping the other direct costs unchanged.
-      const others = r.base - s[key];
-      if (others <= 0) return;
-      const p = clamp(pct, 0, 99) / 100;
-      s[key] = p * others / (1 - p);
+    /* The % next to a direct expense is its share of the FINAL quote (same as the table).
+       final = M * base, where M = (1+contingency)(1+GST) / ((1-margin)(1-fee)) does not depend on the expenses.
+       With share p, expense x and other expenses O:  x = p*M*O / (1 - p*M)  */
+    function setFinalShare(s, key, pct) {
+      const c = s.contingencyPct / 100, g = s.gstPct / 100;
+      const m = s.marginPct / 100, f = s.feePct / 100;
+      const M = (1 + c) * (1 + g) / (Math.max(0.01, 1 - m) * Math.max(0.01, 1 - f));
+      const others = DIRECT_KEYS.filter(k => k !== key).reduce((a, k) => a + s[k], 0);
+      const q = Math.min(clamp(pct, 0, 100) / 100 * M, 0.99); // keep p*M below 1
+      s[key] = q * others / (1 - q);
     }
 
     /* After an expense is moved on its own, remember the new split and the new pre-tax total
@@ -331,11 +335,11 @@
 
     function directRow(key, label) {
       return {
-        key, label, group: "direct", hint: "₹ amount · % of base cost", max: 200000, step: 1000,
+        key, label, group: "direct", hint: "₹ amount · % of final quote", max: 200000, step: 1000,
         amt: (s, r) => s[key],
-        pct: (s, r) => (r.base > 0 ? s[key] / r.base * 100 : 0),
+        pct: (s, r) => (r.finalQuote > 0 ? s[key] / r.finalQuote * 100 : 0),
         setAmt: (s, r, v) => { s[key] = clamp(v, 0, 1e9); },
-        setPct: (s, r, v) => setShare(s, key, v, r)
+        setPct: (s, r, v) => setFinalShare(s, key, v)
       };
     }
 
